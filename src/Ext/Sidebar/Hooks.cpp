@@ -274,23 +274,13 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 		const auto rules = RulesExt::Global();
 		if (const auto pExt = TechnoTypeExt::TryFetch(pType))
 		{
-			const char* localFont = pExt->CameoText_Font.data();
-			const char* fontName = *localFont ? localFont : rules->CameoText_Font.data();
-			const bool legacyEnabled = pExt->CameoText.Get(rules->CameoText);
-			// A filename alone activates text. An explicit local legacy no
-			// suppresses an inherited font, not a locally specified font.
-			const bool enabled = *localFont || (*fontName
-				? pExt->CameoText.Get(true) : legacyEnabled);
-			if (enabled)
+			const char* localFont = pExt->CameoFont.data();
+			const char* globalFont = rules->CameoFont.data();
+			const char* fontName = *localFont ? localFont : (*globalFont ? globalFont : "none");
+			if (const auto font = FindCameoFont(fontName))
 			{
-				if (!*fontName)
-					fontName = "GAME.FNT";
-				const auto font = FindCameoFont(fontName);
-				if (font)
-				{
-					const auto offset = pExt->CameoText_Offset.Get(rules->CameoText_Offset.Get());
-					DrawCameoInscription(DSurface::Sidebar, *font, pType->UIName, x, y, offset);
-				}
+				const auto offset = pExt->CameoTextOffset.Get(rules->CameoTextOffset.Get());
+				DrawCameoInscription(DSurface::Sidebar, *font, pType->UIName, x, y, offset);
 			}
 		}
 	}
