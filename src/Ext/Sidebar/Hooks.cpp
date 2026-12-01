@@ -5,6 +5,7 @@
 #include <Ext/Rules/Body.h>
 #include <Ext/TechnoType/Body.h>
 #include <Drawing.h>
+#include <Utilities/Debug.h>
 #include <Misc/MessageColumn.h>
 
 DEFINE_HOOK(0x6A593E, SidebarClass_InitForHouse_AdditionalFiles, 0x5)
@@ -146,17 +147,32 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 	GET(const int, x, ESI);
 	GET(const int, y, EBP);
 
+	static unsigned int samples = 0;
+	const bool trace = samples < 64;
+	if (trace)
+	{
+		++samples;
+		Debug::Log("[CameoText diagnostic v2] Draw hit %u type=%p x=%d y=%d global=%d\n", samples, static_cast<void*>(pType), x, y, RulesExt::Global()->CameoText ? 1 : 0);
+	}
+
 	if (pType && pType->UIName && pType->UIName[0])
 	{
 		const auto pExt = TechnoTypeExt::Fetch(pType);
-		if (pExt && pExt->CameoText.Get(RulesExt::Global()->CameoText))
+		const bool enabled = pExt && pExt->CameoText.Get(RulesExt::Global()->CameoText);
+		if (trace)
+			Debug::Log("[CameoText diagnostic v2] ID=%s name=%ls ext=%p enabled=%d\n", pType->ID, pType->UIName, static_cast<void*>(pExt), enabled ? 1 : 0);
+		if (enabled)
 		{
 			auto surface = DSurface::Sidebar;
-			RectangleStruct bounds { x, y, 60, 48 };
+			RectangleStruct bounds = surface->GetRect();
+			if (trace)
+				Debug::Log("[CameoText diagnostic v2] DrawTextA bounds=%d,%d,%d,%d\n", bounds.X, bounds.Y, bounds.Width, bounds.Height);
 			Point2D textLoc { x + 30, y + 38 };
 			constexpr auto printType = TextPrintType::FullShadow | TextPrintType::Point8 | TextPrintType::Center;
 			surface->DrawTextA(pType->UIName, &bounds, &textLoc,
 				Drawing::RGB_To_Int(255, 255, 255), 0, printType);
+			if (trace)
+				Debug::Log("[CameoText diagnostic v2] DrawTextA returned\n");
 		}
 	}
 
