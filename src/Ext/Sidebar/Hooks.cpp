@@ -2,6 +2,9 @@
 #include "SWSidebar/SWSidebarClass.h"
 
 #include <Ext/Side/Body.h>
+#include <Ext/Rules/Body.h>
+#include <Ext/TechnoType/Body.h>
+#include <Drawing.h>
 #include <Misc/MessageColumn.h>
 
 DEFINE_HOOK(0x6A593E, SidebarClass_InitForHouse_AdditionalFiles, 0x5)
@@ -132,3 +135,36 @@ DEFINE_HOOK(0x4E1A84, GadgetClass_DTOR_ClearCurrentOverGadget, 0x6)
 }
 
 #pragma endregion
+
+// Experimental dynamic inscriptions for the normal production strip.
+// The vanilla routine initializes [ESP+34h] to null per slot, then stores
+// the resolved TechnoType there. ESI/EBP are the cameo's top-left coordinates.
+// This site follows the base cameo/disabled tint and precedes later overlays.
+DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
+{
+	GET_STACK(TechnoTypeClass*, pType, 0x34);
+	GET(const int, x, ESI);
+	GET(const int, y, EBP);
+
+	if (pType && pType->UIName && pType->UIName[0])
+	{
+		const auto pExt = TechnoTypeExt::Fetch(pType);
+		if (pExt && pExt->CameoText.Get(RulesExt::Global()->CameoText))
+		{
+			auto surface = DSurface::Sidebar;
+			RectangleStruct bounds { x, y, 60, 48 };
+			Point2D textLoc { x + 30, y + 38 };
+			constexpr auto printType = TextPrintType::FullShadow | TextPrintType::Point8 | TextPrintType::Center;
+			surface->DrawTextA(pType->UIName, &bounds, &textLoc,
+				Drawing::RGB_To_Int(255, 255, 255), 0, printType);
+		}
+	}
+
+	// Replay overwritten TEST BL,BL / JZ / XOR ECX,ECX explicitly.
+	// Both destinations overwrite flags before using them.
+	if (!(R->EBX<DWORD>() & 0xFF))
+		return 0x6A9B4B;
+
+	R->ECX(0);
+	return 0x6A9B01;
+}

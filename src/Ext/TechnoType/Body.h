@@ -73,6 +73,7 @@ public:
 	Valueable<bool> ImmuneToCrit;
 	Nullable<bool> MultiMindControl_ReleaseVictim;
 	Valueable<int> CameoPriority;
+	Nullable<bool> CameoText;
 	PhobosPCXFile AltCameoPCX;
 	Valueable<bool> NoManualMove;
 	Nullable<int> InitialStrength;
@@ -481,6 +482,7 @@ public:
 		, ImmuneToCrit { false }
 		, MultiMindControl_ReleaseVictim {}
 		, CameoPriority { 0 }
+		, CameoText {}
 		, AltCameoPCX {}
 		, NoManualMove { false }
 		, InitialStrength {}
