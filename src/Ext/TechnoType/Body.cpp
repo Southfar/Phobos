@@ -846,6 +846,7 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->CameoPriority.Read(exINI, pSection, "CameoPriority");
 	this->CameoTextOffset.Read(exINI, pSection, "CameoTextOffset");
 	this->CameoFont.Read(pINI, pSection, "CameoFont");
+	this->CameoComposition.Read(pINI, pSection);
 
 	this->WarpOut.Read(exINI, pSection, "WarpOut");
 	this->WarpIn.Read(exINI, pSection, "WarpIn");
@@ -1476,6 +1477,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->CameoPriority)
 		.Process(this->CameoTextOffset)
 		.Process(this->CameoFont)
+		.Process(this->CameoComposition)
 		.Process(this->AltCameoPCX)
 		.Process(this->CameoRaster)
 		.Process(this->AltCameoRaster)

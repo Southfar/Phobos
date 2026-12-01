@@ -2,6 +2,7 @@
 
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
+#include <Utilities/CameoLayers.h>
 
 class AnimTypeClass;
 class MouseCursor;
@@ -60,6 +61,7 @@ public:
 		PhobosFixedString<32u> MissingCameo;
 		Valueable<Point2D> CameoTextOffset;
 		PhobosFixedString<0x100> CameoFont;
+		CameoLayers::Config CameoComposition;
 
 		TranslucencyLevel PlacementGrid_Translucency;
 		Nullable<TranslucencyLevel> PlacementGrid_TranslucencyWithPreview;

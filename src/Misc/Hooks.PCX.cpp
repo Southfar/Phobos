@@ -91,6 +91,44 @@ namespace
 	}
 }
 
+RasterImage::View RasterImage::Pixels(const char* name)
+{
+	if (!IsSupported(name))
+		return {};
+	if (IsPCX(name))
+	{
+		static std::map<std::string, RasterData> cache;
+		const auto entry = cache.try_emplace(name);
+		auto& data = entry.first->second;
+		if (entry.second && PCX::Instance.LoadFile(name))
+		{
+			const auto source = PCX::Instance.GetSurface(name);
+			if (source && source->Width > 0 && source->Height > 0 &&
+				source->Width <= 2048 && source->Height <= 2048 && source->GetBytesPerPixel() == 2)
+			{
+				const int pitch = source->GetPitch() / sizeof(WORD);
+				if (auto p = static_cast<WORD*>(source->Lock(0, 0)))
+				{
+					data.Width = source->Width;
+					data.Height = source->Height;
+					data.RGBA.resize(static_cast<size_t>(data.Width)*data.Height*4);
+					for (UINT y=0; y<data.Height; ++y)
+						for (UINT x=0; x<data.Width; ++x)
+						{
+							auto dest = data.RGBA.data() + (static_cast<size_t>(y)*data.Width+x)*4;
+							Drawing::Int_To_RGB(p[y*pitch+x], dest[0], dest[1], dest[2]);
+							dest[3]=255;
+						}
+					source->Unlock();
+				}
+			}
+		}
+		return data.RGBA.empty() ? View{} : View{static_cast<int>(data.Width), static_cast<int>(data.Height), data.RGBA.data()};
+	}
+	const auto data=CachedRaster(name);
+	return data ? View{static_cast<int>(data->Width), static_cast<int>(data->Height), data->RGBA.data()} : View{};
+}
+
 bool RasterImage::Draw(const char* name, DSurface* surface, const RectangleStruct& dest)
 {
 	if (!IsSupported(name) || !surface || dest.Width <= 0 || dest.Height <= 0)
@@ -229,6 +267,7 @@ DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 	GET(const int, destX, ESI);
 	GET(const int, destY, EBP);
 	const RectangleStruct rasterBounds { destX, destY, 60, 48 };
+	CameoLayers::Begin(pType, destX, destY);
 	if (pType)
 	{
 		if (const auto ext = TechnoTypeExt::TryFetch(pType))

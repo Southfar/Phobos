@@ -17,5 +17,7 @@ namespace RasterImage
 			|| !_stricmp(ext, ".jpg") || !_stricmp(ext, ".jpeg") || !_stricmp(ext, ".bmp"));
 	}
 
+	struct View { int Width = 0, Height = 0; const unsigned char* RGBA = nullptr; };
+	View Pixels(const char* name);
 	bool Draw(const char* name, DSurface* surface, const RectangleStruct& dest);
 }

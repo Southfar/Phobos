@@ -113,6 +113,7 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->MissingCameo.Read(pINI, GameStrings::AudioVisual, "MissingCameo");
 	this->CameoTextOffset.Read(exINI, GameStrings::AudioVisual, "CameoTextOffset");
 	this->CameoFont.Read(pINI, GameStrings::AudioVisual, "CameoFont");
+	this->CameoComposition.Read(pINI, GameStrings::AudioVisual);
 	Debug::Log("[CameoFont global] font=%s offset=%d,%d\n", *this->CameoFont.data() ? this->CameoFont.data() : "none", this->CameoTextOffset.Get().X, this->CameoTextOffset.Get().Y);
 
 	this->PlacementGrid_Translucency.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.Translucency");
@@ -720,6 +721,7 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->MissingCameo)
 		.Process(this->CameoTextOffset)
 		.Process(this->CameoFont)
+		.Process(this->CameoComposition)
 		.Process(this->PlacementGrid_Translucency)
 		.Process(this->PlacementGrid_TranslucencyWithPreview)
 		.Process(this->PlacementPreview)

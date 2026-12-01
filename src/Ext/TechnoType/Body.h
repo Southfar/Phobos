@@ -2,6 +2,7 @@
 #include <Ext/ObjectType/Body.h>
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
+#include <Utilities/CameoLayers.h>
 
 #include <New/Type/AttachEffectTypeClass.h>
 #include <New/Type/ShieldTypeClass.h>
@@ -75,6 +76,7 @@ public:
 	Valueable<int> CameoPriority;
 	Nullable<Point2D> CameoTextOffset;
 	PhobosFixedString<0x100> CameoFont;
+	CameoLayers::Config CameoComposition;
 	PhobosPCXFile AltCameoPCX;
 	PhobosFixedString<0x100> CameoRaster;
 	PhobosFixedString<0x100> AltCameoRaster;
