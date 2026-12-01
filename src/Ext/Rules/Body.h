@@ -59,6 +59,8 @@ public:
 
 		PhobosFixedString<32u> MissingCameo;
 		Valueable<bool> CameoText;
+		Valueable<Point2D> CameoText_Offset;
+		Valueable<int> CameoText_Font;
 
 		TranslucencyLevel PlacementGrid_Translucency;
 		Nullable<TranslucencyLevel> PlacementGrid_TranslucencyWithPreview;
@@ -569,6 +571,8 @@ public:
 			, VeinholeWarhead {}
 			, MissingCameo { GameStrings::XXICON_SHP }
 			, CameoText { false }
+			, CameoText_Offset { { 0, 38 } }
+			, CameoText_Font { 8 }
 
 			, PlacementGrid_Translucency { 0 }
 			, PlacementGrid_TranslucencyWithPreview { }

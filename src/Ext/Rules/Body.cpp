@@ -112,6 +112,8 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->VeinholeWarhead.Read<true>(exINI, GameStrings::CombatDamage, "VeinholeWarhead");
 	this->MissingCameo.Read(pINI, GameStrings::AudioVisual, "MissingCameo");
 	this->CameoText.Read(exINI, GameStrings::AudioVisual, "CameoText");
+	this->CameoText_Offset.Read(exINI, GameStrings::AudioVisual, "CameoText.Offset");
+	this->CameoText_Font.Read(exINI, GameStrings::AudioVisual, "CameoText.Font");
 	Debug::Log("[CameoText diagnostic v2] Global setting=%d\n", this->CameoText ? 1 : 0);
 
 	this->PlacementGrid_Translucency.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.Translucency");
@@ -718,6 +720,8 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->VeinholeWarhead)
 		.Process(this->MissingCameo)
 		.Process(this->CameoText)
+		.Process(this->CameoText_Offset)
+		.Process(this->CameoText_Font)
 		.Process(this->PlacementGrid_Translucency)
 		.Process(this->PlacementGrid_TranslucencyWithPreview)
 		.Process(this->PlacementPreview)

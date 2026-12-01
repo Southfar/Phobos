@@ -74,6 +74,8 @@ public:
 	Nullable<bool> MultiMindControl_ReleaseVictim;
 	Valueable<int> CameoPriority;
 	Nullable<bool> CameoText;
+	Nullable<Point2D> CameoText_Offset;
+	Nullable<int> CameoText_Font;
 	PhobosPCXFile AltCameoPCX;
 	Valueable<bool> NoManualMove;
 	Nullable<int> InitialStrength;
@@ -483,6 +485,8 @@ public:
 		, MultiMindControl_ReleaseVictim {}
 		, CameoPriority { 0 }
 		, CameoText {}
+		, CameoText_Offset {}
+		, CameoText_Font {}
 		, AltCameoPCX {}
 		, NoManualMove { false }
 		, InitialStrength {}
