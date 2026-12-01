@@ -77,6 +77,8 @@ public:
 	Nullable<Point2D> CameoText_Offset;
 	Nullable<int> CameoText_Font;
 	PhobosPCXFile AltCameoPCX;
+	PhobosFixedString<0x100> CameoRaster;
+	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;
 	Nullable<int> InitialStrength;
 	Nullable<bool> ReloadInTransport;
@@ -488,6 +490,8 @@ public:
 		, CameoText_Offset {}
 		, CameoText_Font {}
 		, AltCameoPCX {}
+		, CameoRaster {}
+		, AltCameoRaster {}
 		, NoManualMove { false }
 		, InitialStrength {}
 		, ReloadInTransport {}

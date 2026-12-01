@@ -1,4 +1,148 @@
 #include <Ext/Rules/Body.h>
+#include <Ext/TechnoType/Body.h>
+#include <Utilities/RasterImage.h>
+#include <Utilities/Debug.h>
+#include <CCFileClass.h>
+#include <Drawing.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <map>
+#include <string>
+#include <vector>
+
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "windowscodecs.lib")
+
+namespace
+{
+	struct RasterData
+	{
+		UINT Width = 0;
+		UINT Height = 0;
+		std::vector<BYTE> RGBA;
+	};
+
+	struct COMScope
+	{
+		HRESULT Result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+		~COMScope() { if (SUCCEEDED(Result)) CoUninitialize(); }
+	};
+
+	bool DecodeRaster(const char* name, RasterData& out)
+	{
+		CCFileClass file(name);
+		if (!file.Exists() || !file.Open(FileAccessMode::Read))
+			return false;
+		const int length = file.GetFileSize();
+		if (length <= 0 || length > 16 * 1024 * 1024)
+		{
+			file.Close();
+			return false;
+		}
+		std::vector<BYTE> bytes(length);
+		const int read = file.ReadBytes(bytes.data(), length);
+		file.Close();
+		if (read != length)
+			return false;
+
+		COMScope com;
+		if (FAILED(com.Result) && com.Result != RPC_E_CHANGED_MODE)
+			return false;
+		using Microsoft::WRL::ComPtr;
+		ComPtr<IWICImagingFactory> factory;
+		ComPtr<IWICStream> stream;
+		ComPtr<IWICBitmapDecoder> decoder;
+		ComPtr<IWICBitmapFrameDecode> frame;
+		ComPtr<IWICFormatConverter> converter;
+		if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+			IID_PPV_ARGS(factory.GetAddressOf()))) ||
+			FAILED(factory->CreateStream(stream.GetAddressOf())) ||
+			FAILED(stream->InitializeFromMemory(bytes.data(), static_cast<DWORD>(bytes.size()))) ||
+			FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.GetAddressOf())) ||
+			FAILED(decoder->GetFrame(0, frame.GetAddressOf())))
+			return false;
+
+		UINT width = 0, height = 0;
+		if (FAILED(frame->GetSize(&width, &height)) || !width || !height ||
+			width > 2048 || height > 2048 ||
+			FAILED(factory->CreateFormatConverter(converter.GetAddressOf())) ||
+			FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA,
+				WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)))
+			return false;
+
+		std::vector<BYTE> pixels(static_cast<size_t>(width) * height * 4);
+		if (FAILED(converter->CopyPixels(nullptr, width * 4,
+			static_cast<UINT>(pixels.size()), pixels.data())))
+			return false;
+		out.Width = width;
+		out.Height = height;
+		out.RGBA = std::move(pixels);
+		return true;
+	}
+
+	const RasterData* CachedRaster(const char* name)
+	{
+		static std::map<std::string, RasterData> cache;
+		const auto result = cache.try_emplace(name);
+		auto& data = result.first->second;
+		if (result.second && !DecodeRaster(name, data))
+			Debug::Log("[RasterImage] Could not decode %s\n", name);
+		return data.RGBA.empty() ? nullptr : &data;
+	}
+}
+
+bool RasterImage::Draw(const char* name, DSurface* surface, const RectangleStruct& dest)
+{
+	if (!IsSupported(name) || !surface || dest.Width <= 0 || dest.Height <= 0)
+		return false;
+
+	if (IsPCX(name))
+	{
+		if (!PCX::Instance.LoadFile(name))
+			return false;
+		const auto source = PCX::Instance.GetSurface(name);
+		if (!source || source->Width != dest.Width || source->Height != dest.Height)
+			return false;
+		RectangleStruct bounds = dest;
+		return PCX::Instance.BlitToSurface(&bounds, surface, source);
+	}
+
+	const auto data = CachedRaster(name);
+	if (!data || data->Width != static_cast<UINT>(dest.Width) ||
+		data->Height != static_cast<UINT>(dest.Height) || surface->GetBytesPerPixel() != 2)
+		return false;
+	const auto clip = Drawing::Intersect(dest, surface->GetRect());
+	if (clip.Width <= 0 || clip.Height <= 0)
+		return false;
+	const int pitch = surface->GetPitch() / sizeof(WORD);
+	auto pixels = static_cast<WORD*>(surface->Lock(clip.X, clip.Y));
+	if (!pixels)
+		return false;
+	for (int y = 0; y < clip.Height; ++y)
+	{
+		WORD* target = pixels + y * pitch;
+		const BYTE* source = data->RGBA.data() +
+			(static_cast<size_t>(clip.Y - dest.Y + y) * data->Width + clip.X - dest.X) * 4;
+		for (int x = 0; x < clip.Width; ++x, source += 4)
+		{
+			const int alpha = source[3];
+			if (!alpha)
+				continue;
+			int red = source[0], green = source[1], blue = source[2];
+			if (alpha != 255)
+			{
+				BYTE r, g, b;
+				Drawing::Int_To_RGB(target[x], r, g, b);
+				red = (red * alpha + r * (255 - alpha) + 127) / 255;
+				green = (green * alpha + g * (255 - alpha) + 127) / 255;
+				blue = (blue * alpha + b * (255 - alpha) + 127) / 255;
+			}
+			target[x] = static_cast<WORD>(Drawing::RGB_To_Int(red, green, blue));
+		}
+	}
+	surface->Unlock();
+	return true;
+}
 
 DEFINE_HOOK(0x6B9D9C, RGB_PCX_Loader, 0x7)
 {
@@ -81,6 +225,27 @@ DEFINE_HOOK(0x552FCB, LoadProgressMgr_Draw_PCXLoadingScreen_Campaign, 0x6)
 
 DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 {
+	GET_STACK(TechnoTypeClass*, pType, 0x34);
+	GET(const int, destX, ESI);
+	GET(const int, destY, EBP);
+	const RectangleStruct rasterBounds { destX, destY, 60, 48 };
+	if (pType)
+	{
+		if (const auto ext = TechnoTypeExt::TryFetch(pType))
+		{
+			const char* name = ext->CameoRaster.data();
+			if (HouseClass::CurrentPlayer && ext->CameoIsVeteran(HouseClass::CurrentPlayer))
+			{
+				if (RasterImage::IsSupported(ext->AltCameoRaster.data()))
+					name = ext->AltCameoRaster.data();
+				else if (pType->AltCameo || ext->AltCameoPCX.Exists())
+					name = nullptr;
+			}
+			if (RasterImage::Draw(name, DSurface::Sidebar, rasterBounds))
+				return 0x6A9A43;
+		}
+	}
+
 	GET_STACK(SHPStruct*, pCameo, STACK_OFFSET(0x48C, -0x444));
 
 	if (pCameo)
@@ -91,8 +256,10 @@ DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 		_strlwr_s(pFilename);
 
 		if (!_stricmp(pCameoRef->Filename, GameStrings::XXICON_SHP)
-			&& strstr(pFilename, ".pcx"))
+			&& RasterImage::IsSupported(pFilename))
 		{
+			if (!RasterImage::IsPCX(pFilename))
+				return RasterImage::Draw(pFilename, DSurface::Sidebar, rasterBounds) ? 0x6A9A43 : 0;
 			PCX::Instance.LoadFile(pFilename);
 			if (const auto CameoPCX = PCX::Instance.GetSurface(pFilename))
 			{

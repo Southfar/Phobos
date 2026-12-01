@@ -1,3 +1,4 @@
+#include <Utilities/RasterImage.h>
 #include <JumpjetLocomotionClass.h>
 
 #include <Ext/AircraftType/Body.h>
@@ -292,7 +293,8 @@ bool TechnoTypeExt::CameoIsVeteran(HouseClass* pHouse) const
 {
 	const auto pThis = this->OwnerObject();;
 
-	if (!pThis->AltCameo && !this->AltCameoPCX.Exists())
+	if (!pThis->AltCameo && !this->AltCameoPCX.Exists()
+		&& !RasterImage::IsSupported(this->AltCameoRaster.data()))
 		return false;
 
 	const auto pCountry = pHouse->Type;
@@ -1315,6 +1317,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->ShadowIndex_Frame.Read(exArtINI, pArtSection, "ShadowIndex.Frame");
 
 	this->AltCameoPCX.Read(pArtINI, pArtSection, "AltCameoPCX");
+	this->CameoRaster.Read(pArtINI, pArtSection, "Cameo");
+	this->AltCameoRaster.Read(pArtINI, pArtSection, "AltCameo");
 
 	this->LaserTrailData.clear();
 	for (size_t i = 0; ; ++i)
@@ -1475,6 +1479,8 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->CameoText_Offset)
 		.Process(this->CameoText_Font)
 		.Process(this->AltCameoPCX)
+		.Process(this->CameoRaster)
+		.Process(this->AltCameoRaster)
 		.Process(this->NoManualMove)
 		.Process(this->InitialStrength)
 		.Process(this->ReloadInTransport)

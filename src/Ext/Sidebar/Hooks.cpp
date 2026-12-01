@@ -170,11 +170,12 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 			const auto rules = RulesExt::Global();
 			const auto offset = pExt->CameoText_Offset.Get(rules->CameoText_Offset.Get());
 			const int font = pExt->CameoText_Font.Get(rules->CameoText_Font.Get());
-			const auto fontFlag = font == 6 ? TextPrintType::Point6Grad : TextPrintType::Point8;
+			const auto fontFlag = font == 9 ? TextPrintType::Efnt
+				: font == 6 ? TextPrintType::Point6Grad : TextPrintType::Point8;
 			Point2D textLoc { x + 30 + offset.X, y + offset.Y };
 			const auto printType = TextPrintType::FullShadow | fontFlag | TextPrintType::Center;
 			if (trace)
-				Debug::Log("[CameoText layout] origin=%d,%d offset=%d,%d font=%d anchor=%d,%d\n", x, y, offset.X, offset.Y, font == 6 ? 6 : 8, textLoc.X, textLoc.Y);
+				Debug::Log("[CameoText layout] origin=%d,%d offset=%d,%d font=%d anchor=%d,%d\n", x, y, offset.X, offset.Y, font == 9 ? 9 : font == 6 ? 6 : 8, textLoc.X, textLoc.Y);
 			surface->DrawTextA(pType->UIName, &bounds, &textLoc,
 				Drawing::RGB_To_Int(255, 255, 255), 0, printType);
 			if (trace)
