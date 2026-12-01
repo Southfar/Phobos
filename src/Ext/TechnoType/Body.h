@@ -75,7 +75,7 @@ public:
 	Valueable<int> CameoPriority;
 	Nullable<bool> CameoText;
 	Nullable<Point2D> CameoText_Offset;
-	Nullable<int> CameoText_Font;
+	PhobosFixedString<0x100> CameoText_Font;
 	PhobosPCXFile AltCameoPCX;
 	PhobosFixedString<0x100> CameoRaster;
 	PhobosFixedString<0x100> AltCameoRaster;
