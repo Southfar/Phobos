@@ -5,7 +5,7 @@
 #include <Ext/Rules/Body.h>
 #include <Ext/TechnoType/Body.h>
 #include <Drawing.h>
-#include <BitFont.h>
+#include <Utilities/BitmapFont.h>
 #include <CCFileClass.h>
 #include <map>
 #include <vector>
@@ -16,7 +16,6 @@
 #include <algorithm>
 #include <set>
 #include <string>
-#include <tuple>
 #include <Utilities/Debug.h>
 #include <Misc/MessageColumn.h>
 
@@ -151,218 +150,112 @@ DEFINE_HOOK(0x4E1A84, GadgetClass_DTOR_ClearCurrentOverGadget, 0x6)
 
 namespace
 {
-	// Validate the native Unicode FNT layouts before calling the game loader.
-	// Offsets derived from gamemd.exe 0x433990..0x433BFF.
-	bool ValidateCameoFont(const char* name)
+	const BitmapFont::Font* FindCameoFont(const char* name)
 	{
-		CCFileClass file(name);
-		if (!file.Exists() || !file.Open(FileAccessMode::Read))
-			return false;
-		const int length = file.GetFileSize();
-		if (length < 36 || length > 8 * 1024 * 1024)
-		{
-			file.Close();
-			return false;
-		}
-		std::vector<BYTE> bytes(length);
-		const int read = file.ReadBytes(bytes.data(), length);
-		file.Close();
-		if (read != length)
-			return false;
-		const auto u32 = [&](size_t offset)
-		{
-			uint32_t value;
-			std::memcpy(&value, bytes.data() + offset, sizeof(value));
-			return value;
-		};
-		const auto u16 = [&](size_t offset)
-		{
-			uint16_t value;
-			std::memcpy(&value, bytes.data() + offset, sizeof(value));
-			return value;
-		};
-
-		const bool full = std::memcmp(bytes.data(), "fonT", 4) == 0;
-		const bool ranged = std::memcmp(bytes.data(), "FoNt", 4) == 0;
-		if (!full && !ranged)
-			return false;
-		const auto width = u32(4);
-		const auto stride = u32(8);
-		const auto height = u32(12);
-		const auto lines = u32(16);
-		const auto entries = u32(20);
-		const auto recordSize = u32(24);
-		if (!width || width > 255 || !stride || stride > 64 ||
-			!height || height > 64 || !lines || lines > 128 ||
-			!entries || entries > 65535 || recordSize < 1 + stride * height ||
-			recordSize > 8192)
-			return false;
-
-		std::vector<uint16_t> mapping(65536, 0);
-		size_t bitmapOffset = 0;
-		size_t count = 0;
-		if (full)
-		{
-			bitmapOffset = 28 + 65536 * 2;
-			if (bytes.size() < bitmapOffset)
-				return false;
-			count = entries;
-			for (size_t i = 0; i < mapping.size(); ++i)
-				mapping[i] = u16(28 + i * 2);
-		}
-		else
-		{
-			const size_t table = u32(28);
-			bitmapOffset = u32(32);
-			if (table < 36 || table > bytes.size() ||
-				entries > (bytes.size() - table) / 12 ||
-				bitmapOffset < 36 || bitmapOffset > bytes.size())
-				return false;
-			for (size_t i = 0; i < entries; ++i)
-			{
-				const size_t pos = table + i * 12;
-				const uint32_t firstIndex = u16(pos);
-				const auto first = u32(pos + 4);
-				const auto last = u32(pos + 8);
-				if (first > last || last > 65535 ||
-					firstIndex + last - first >= 65535)
-					return false;
-				for (uint32_t cp = first; cp <= last; ++cp)
-				{
-					if (mapping[cp])
-						return false;
-					mapping[cp] = static_cast<uint16_t>(1 + firstIndex + cp - first);
-					++count;
-				}
-			}
-		}
-		if (!count || count > 65535 || bitmapOffset > bytes.size() ||
-			count > (bytes.size() - bitmapOffset) / recordSize)
-			return false;
-		// The native constructor derives its missing-character glyph from X.
-		if (!mapping[L'X'])
-			return false;
-		size_t mapped = 0;
-		for (const auto index : mapping)
-		{
-			if (index > count)
-				return false;
-			if (index)
-				++mapped;
-		}
-		if (mapped != count)
-			return false;
-		for (size_t i = 0; i < count; ++i)
-			if (bytes[bitmapOffset + i * recordSize] > stride * 8)
-				return false;
-		return true;
-	}
-
-	struct CachedCameoFont
-	{
-		// The native constructor/destructor operate on the YR 0x44-byte layout.
-		// Keep successful instances for the process lifetime; no engine object
-		// is destroyed by the C++ cache during DLL shutdown.
-		alignas(BitFont) unsigned char Storage[sizeof(BitFont)] {};
-		BitFont* Font = nullptr;
-	};
-	static_assert(sizeof(BitFont) == 0x44, "Unexpected YR BitFont layout");
-
-	BitFont* FindCameoFont(const char* name)
-	{
-		if (!_stricmp(name, "GAME.FNT") || !_stricmp(name, "default") ||
-			!std::strcmp(name, "6") || !std::strcmp(name, "8") ||
-			!std::strcmp(name, "9"))
-			return BitFont::Instance;
 		if (!*name || !_stricmp(name, "none"))
 			return nullptr;
-		static std::map<std::string, CachedCameoFont> cache;
-		const auto existing = cache.find(name);
-		if (existing != cache.end())
-			return existing->second.Font;
-		if (cache.size() >= 16)
+		if (!_stricmp(name, "default") || !std::strcmp(name, "6") ||
+			!std::strcmp(name, "8") || !std::strcmp(name, "9"))
+			name = "GAME.FNT";
+		static std::map<std::string, BitmapFont::Font> cache;
+		static std::set<std::string> failed;
+		if (const auto it = cache.find(name); it != cache.end())
+			return &it->second;
+		if (failed.count(name) || cache.size() >= 16 || failed.size() >= 128)
 			return nullptr;
-		auto& slot = cache.try_emplace(name).first->second;
-		const size_t len = std::strlen(name);
-		if (len < 5 || _stricmp(name + len - 4, ".fnt") ||
-			!ValidateCameoFont(name))
+
+		BitmapFont::Font font;
+		bool loaded = false;
+		CCFileClass file(name);
+		if (file.Exists() && file.Open(FileAccessMode::Read))
 		{
+			const int length = file.GetFileSize();
+			if (length > 0 && length <= 8 * 1024 * 1024)
+			{
+				std::vector<uint8_t> bytes(length);
+				if (file.ReadBytes(bytes.data(), length) == length)
+					loaded = BitmapFont::Decode(bytes, font);
+			}
+			file.Close();
+		}
+		if (!loaded)
+		{
+			failed.emplace(name);
 			Debug::Log("[CameoText font] Missing, invalid or unsupported font: %s\n", name);
 			return nullptr;
 		}
-		using Constructor = BitFont* (__thiscall*)(BitFont*, const char*);
-		const auto construct = reinterpret_cast<Constructor>(0x433880);
-		auto font = construct(reinterpret_cast<BitFont*>(slot.Storage), name);
-		if (!font || !font->InternalPTR || !font->Pointer_8)
-		{
-			if (font)
-			{
-				using Destructor = void (__thiscall*)(BitFont*);
-				reinterpret_cast<Destructor>(0x433940)(font);
-			}
-			Debug::Log("[CameoText font] Native load failed: %s\n", name);
-			return nullptr;
-		}
-		slot.Font = font;
-		Debug::Log("[CameoText font] Loaded %s object=%p height=%d\n",
-			name, static_cast<void*>(font), font->InternalPTR->FontHeight);
-		return font;
+		Debug::Log("[CameoText font] Loaded %s glyphs=%u height=%d legacy=%d\n",
+			name, static_cast<unsigned int>(font.Glyphs.size()), font.Height,
+			font.EmbeddedOutline ? 1 : 0);
+		return &cache.emplace(name, std::move(font)).first->second;
 	}
 
-	struct ScopedCameoFont
+	// A shared 16-bit surface compositor: TS uses its embedded outline
+	// indices, YR glyphs receive a separate black outline pass.
+	void DrawCameoInscription(DSurface* surface, const BitmapFont::Font& font,
+		const wchar_t* text, int x, int y, Point2D offset)
 	{
-		BitFont*& Active;
-		BitFont* Previous;
-		explicit ScopedCameoFont(BitFont* font)
-			: Active(*reinterpret_cast<BitFont**>(0x89C4D0)), Previous(Active)
+		if (!surface || surface->GetBytesPerPixel() != 2)
+			return;
+		const RectangleStruct clip = Drawing::Intersect(
+			RectangleStruct { x, y, 60, 48 }, surface->GetRect());
+		if (clip.Width <= 0 || clip.Height <= 0)
+			return;
+		const auto lines = BitmapFont::Wrap(font, text, 58);
+		if (lines.empty())
+			return;
+		const int pitch = surface->GetPitch() / sizeof(WORD);
+		auto target = static_cast<WORD*>(surface->Lock(clip.X, clip.Y));
+		if (!target)
+			return;
+		const auto white = static_cast<WORD>(Drawing::RGB_To_Int(255, 255, 255));
+		const auto black = static_cast<WORD>(Drawing::RGB_To_Int(0, 0, 0));
+		const auto put = [&](int px, int py, WORD color)
 		{
-			Active = font;
-		}
-		~ScopedCameoFont() { Active = Previous; }
-		ScopedCameoFont(const ScopedCameoFont&) = delete;
-		ScopedCameoFont& operator=(const ScopedCameoFont&) = delete;
-	};
+			const int dx = px - clip.X, dy = py - clip.Y;
+			if (dx >= 0 && dy >= 0 && dx < clip.Width && dy < clip.Height)
+				target[dy * pitch + dx] = color;
+		};
 
-	// Measure in the selected font; break at spaces/hyphens when possible,
-	// otherwise break between BMP characters. Draw the last line at Offset.Y.
-	std::vector<std::wstring> CameoLines(BitFont* font, const wchar_t* text)
-	{
-		constexpr int maxWidth = 58;
-		std::vector<std::wstring> lines;
-		std::wstring remaining(text);
-		while (!remaining.empty() && lines.size() < 64)
+		const int bottom = (std::min)(offset.Y, 48 - font.Height);
+		const int passes = font.EmbeddedOutline ? 1 : 2;
+		for (int pass = 0; pass < passes; ++pass)
 		{
-			const auto first = remaining.find_first_not_of(L" \t\r\n");
-			if (first == std::wstring::npos)
-				break;
-			remaining.erase(0, first);
-			const size_t limit = remaining.find_first_of(L"\r\n");
-			const size_t end = limit == std::wstring::npos ? remaining.size() : limit;
-			size_t fit = 0, wordBreak = 0;
-			for (size_t i = 1; i <= end; ++i)
+			int yy = bottom;
+			for (auto line = lines.rbegin(); line != lines.rend(); ++line, yy -= font.LineHeight)
 			{
-				const auto candidate = remaining.substr(0, i);
-				int width = 0, height = 0;
-				if (!font->GetTextDimension(candidate.c_str(), &width, &height, 0) || width > maxWidth)
+				if (yy + font.Height <= 0)
 					break;
-				fit = i;
-				if (remaining[i - 1] == L' ' || remaining[i - 1] == L'-')
-					wordBreak = i;
+				int xx = x + 30 + offset.X - BitmapFont::Measure(font, *line) / 2;
+				for (const wchar_t c : *line)
+				{
+					const auto glyph = font.Find(static_cast<uint32_t>(c));
+					if (glyph)
+					{
+						for (int gy = 0; gy < glyph->Height; ++gy)
+							for (int gx = 0; gx < glyph->Width; ++gx)
+							{
+								const auto pixel = glyph->Pixels[gy * glyph->Width + gx];
+								if (!pixel)
+									continue;
+								const int px = xx + gx, py = y + yy + glyph->Y + gy;
+								if (font.EmbeddedOutline)
+									put(px, py, pixel == 2 || pixel == 3 ? black : white);
+								else if (pass == 0)
+								{
+									for (int sy = -1; sy <= 1; ++sy)
+										for (int sx = -1; sx <= 1; ++sx)
+											put(px + sx, py + sy, black);
+								}
+								else
+									put(px, py, white);
+							}
+					}
+					xx += font.Advance(static_cast<uint32_t>(c));
+				}
 			}
-			if (!fit)
-			{
-				// A glyph wider than the cameo is not renderable here.
-				remaining.erase(0, 1);
-				continue;
-			}
-			const size_t take = fit < end && wordBreak ? wordBreak : fit;
-			auto line = remaining.substr(0, take);
-			const auto last = line.find_last_not_of(L" \t");
-			if (last != std::wstring::npos)
-				lines.push_back(line.substr(0, last + 1));
-			remaining.erase(0, take);
 		}
-		return lines;
+		surface->Unlock();
 	}
 }
 
@@ -393,29 +286,10 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 				if (!*fontName)
 					fontName = "GAME.FNT";
 				const auto font = FindCameoFont(fontName);
-				if (font && font->InternalPTR && DSurface::Sidebar)
+				if (font)
 				{
 					const auto offset = pExt->CameoText_Offset.Get(rules->CameoText_Offset.Get());
-					ScopedCameoFont scope(font);
-					auto surface = DSurface::Sidebar;
-					RectangleStruct bounds = surface->GetRect();
-					const auto lines = CameoLines(font, pType->UIName);
-					const int step = font->InternalPTR->Lines;
-					if (step > 0)
-					{
-						int yy = offset.Y;
-						for (auto it = lines.rbegin(); it != lines.rend(); ++it, yy -= step)
-						{
-							if (yy < 0)
-								break;
-							if (yy + font->InternalPTR->FontHeight > 48)
-								continue;
-							Point2D anchor { x + 30 + offset.X, y + yy };
-							surface->DrawTextA(it->c_str(), &bounds, &anchor,
-								Drawing::RGB_To_Int(255, 255, 255), 0,
-								TextPrintType::FullShadow | TextPrintType::Center);
-						}
-					}
+					DrawCameoInscription(DSurface::Sidebar, *font, pType->UIName, x, y, offset);
 				}
 			}
 		}
