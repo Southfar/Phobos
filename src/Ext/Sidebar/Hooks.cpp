@@ -5,6 +5,10 @@
 #include <Ext/Rules/Body.h>
 #include <Ext/TechnoType/Body.h>
 #include <Drawing.h>
+#include <BitFont.h>
+#include <set>
+#include <string>
+#include <tuple>
 #include <Utilities/Debug.h>
 #include <Misc/MessageColumn.h>
 
@@ -147,39 +151,36 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 	GET(const int, x, ESI);
 	GET(const int, y, EBP);
 
-	static unsigned int samples = 0;
-	const bool trace = samples < 64;
-	if (trace)
+	// Repeated frames of the first cameo must not exhaust the trace.
+	// Keep a process-lifetime set of distinct effective configurations.
+	static std::set<std::tuple<std::string, int, int, int, bool>> seen;
+	if (pType)
 	{
-		++samples;
-		Debug::Log("[CameoText diagnostic v2] Draw hit %u type=%p x=%d y=%d global=%d\n", samples, static_cast<void*>(pType), x, y, RulesExt::Global()->CameoText ? 1 : 0);
-	}
-
-	if (pType && pType->UIName && pType->UIName[0])
-	{
-		const auto pExt = TechnoTypeExt::Fetch(pType);
-		const bool enabled = pExt && pExt->CameoText.Get(RulesExt::Global()->CameoText);
-		if (trace)
-			Debug::Log("[CameoText diagnostic v2] ID=%s name=%ls ext=%p enabled=%d\n", pType->ID, pType->UIName, static_cast<void*>(pExt), enabled ? 1 : 0);
-		if (enabled)
+		const auto rules = RulesExt::Global();
+		if (const auto pExt = TechnoTypeExt::TryFetch(pType))
 		{
-			auto surface = DSurface::Sidebar;
-			RectangleStruct bounds = surface->GetRect();
-			if (trace)
-				Debug::Log("[CameoText diagnostic v2] DrawTextA bounds=%d,%d,%d,%d\n", bounds.X, bounds.Y, bounds.Width, bounds.Height);
-			const auto rules = RulesExt::Global();
+			const bool enabled = pExt->CameoText.Get(rules->CameoText);
 			const auto offset = pExt->CameoText_Offset.Get(rules->CameoText_Offset.Get());
 			const int font = pExt->CameoText_Font.Get(rules->CameoText_Font.Get());
 			const auto fontFlag = font == 9 ? TextPrintType::Efnt
 				: font == 6 ? TextPrintType::Point6Grad : TextPrintType::Point8;
-			Point2D textLoc { x + 30 + offset.X, y + offset.Y };
 			const auto printType = TextPrintType::FullShadow | fontFlag | TextPrintType::Center;
+			const bool trace = seen.emplace(pType->ID, font, offset.X, offset.Y, enabled).second;
+			const auto nativeFont = BitFont::Instance;
+			const auto nativeData = nativeFont ? nativeFont->InternalPTR : nullptr;
 			if (trace)
-				Debug::Log("[CameoText layout] origin=%d,%d offset=%d,%d font=%d anchor=%d,%d\n", x, y, offset.X, offset.Y, font == 9 ? 9 : font == 6 ? 6 : 8, textLoc.X, textLoc.Y);
-			surface->DrawTextA(pType->UIName, &bounds, &textLoc,
-				Drawing::RGB_To_Int(255, 255, 255), 0, printType);
-			if (trace)
-				Debug::Log("[CameoText diagnostic v2] DrawTextA returned\n");
+				Debug::Log("[CameoText layout v3] ID=%s enabled=%d requested=%d flags=0x%X offset=%d,%d fontObject=%p data=%p glyphHeight=%d\n",
+					pType->ID, enabled ? 1 : 0, font, static_cast<unsigned int>(printType),
+					offset.X, offset.Y, static_cast<void*>(nativeFont), static_cast<void*>(nativeData),
+					nativeData ? nativeData->FontHeight : 0);
+			if (enabled && pType->UIName && pType->UIName[0])
+			{
+				auto surface = DSurface::Sidebar;
+				RectangleStruct bounds = surface->GetRect();
+				Point2D textLoc { x + 30 + offset.X, y + offset.Y };
+				surface->DrawTextA(pType->UIName, &bounds, &textLoc,
+					Drawing::RGB_To_Int(255, 255, 255), 0, printType);
+			}
 		}
 	}
 

@@ -114,7 +114,7 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->CameoText.Read(exINI, GameStrings::AudioVisual, "CameoText");
 	this->CameoText_Offset.Read(exINI, GameStrings::AudioVisual, "CameoText.Offset");
 	this->CameoText_Font.Read(exINI, GameStrings::AudioVisual, "CameoText.Font");
-	Debug::Log("[CameoText diagnostic v2] Global setting=%d\n", this->CameoText ? 1 : 0);
+	Debug::Log("[CameoText global v3] enabled=%d requested=%d offset=%d,%d\n", this->CameoText ? 1 : 0, this->CameoText_Font.Get(), this->CameoText_Offset.Get().X, this->CameoText_Offset.Get().Y);
 
 	this->PlacementGrid_Translucency.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.Translucency");
 	this->PlacementGrid_TranslucencyWithPreview.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.TranslucencyWithPreview");
