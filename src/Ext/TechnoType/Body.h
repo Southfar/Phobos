@@ -78,6 +78,7 @@ public:
 	PhobosFixedString<0x100> CameoFont;
 	CameoLayers::Config CameoComposition;
 	PhobosPCXFile AltCameoPCX;
+	PhobosFixedString<0x100> Icon;
 	PhobosFixedString<0x100> CameoRaster;
 	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;

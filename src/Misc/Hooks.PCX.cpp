@@ -1,4 +1,8 @@
 #include <Ext/Rules/Body.h>
+#include <Ext/SWType/Body.h>
+#include <SidebarClass.h>
+#include <FileSystem.h>
+#include <FileFormats/SHP.h>
 #include <Ext/TechnoType/Body.h>
 #include <Utilities/RasterImage.h>
 #include <Utilities/Debug.h>
@@ -182,6 +186,38 @@ bool RasterImage::Draw(const char* name, DSurface* surface, const RectangleStruc
 	return true;
 }
 
+bool RasterImage::DrawIcon(const char* name, DSurface* surface, const RectangleStruct& dest, ConvertClass* palette)
+{
+	if (!name || !*name || !_stricmp(name,"none") || !_stricmp(name,"<none>") || !surface)
+		return false;
+	if (IsSupported(name))
+		return Draw(name,surface,dest);
+	std::string filename(name);
+	const auto ext=filename.find_last_of('.');
+	const auto slash=filename.find_last_of("/\\");
+	if (ext==std::string::npos || (slash!=std::string::npos && ext<slash))
+		filename+=".shp";
+	else if (_stricmp(filename.c_str()+ext,".shp"))
+		return false;
+	if (filename.size()>255)
+		return false;
+	// FileSystem owns the native SHP cache; do not free or replace the type's legacy pointer.
+	auto shp=FileSystem::LoadSHPFile(filename.c_str());
+	if (!shp)
+		return false;
+	const auto data=shp->GetData();
+	if (!data || data->Frames<1 || data->Width!=dest.Width || data->Height!=dest.Height)
+		return false;
+	auto clip=Drawing::Intersect(dest,surface->GetRect());
+	if (clip.Width<=0 || clip.Height<=0)
+		return false;
+	Point2D pos{dest.X,dest.Y};
+	auto convert=palette ? palette : FileSystem::CAMEO_PAL;
+	if (!convert) return false;
+	surface->DrawSHP(convert,shp,0,&pos,&clip,BlitterFlags::bf_400,0,0,ZGradient::Ground,1000,0,nullptr,0,0,0);
+	return true;
+}
+
 DEFINE_HOOK(0x6B9D9C, RGB_PCX_Loader, 0x7)
 {
 	GET(BSurface*, pSurf, EDI);
@@ -272,6 +308,8 @@ DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 	{
 		if (const auto ext = TechnoTypeExt::TryFetch(pType))
 		{
+			if (RasterImage::DrawIcon(ext->Icon.data(), DSurface::Sidebar, rasterBounds))
+				return 0x6A9A43;
 			const char* name = ext->CameoRaster.data();
 			if (HouseClass::CurrentPlayer && ext->CameoIsVeteran(HouseClass::CurrentPlayer))
 			{
@@ -282,6 +320,27 @@ DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 			}
 			if (RasterImage::Draw(name, DSurface::Sidebar, rasterBounds))
 				return 0x6A9A43;
+		}
+	}
+
+	// The native superweapon branch leaves the TechnoType local null.
+	// [ESP+30h] points four bytes before BuildType; +58h/+5Ch are
+	// ItemIndex/ItemType relative to that saved pointer (verified in gamemd.exe).
+	else
+	{
+		GET_STACK(const BYTE*, slotBase, 0x30);
+		if (slotBase && *reinterpret_cast<const AbstractType*>(slotBase+0x5C)==AbstractType::Special)
+		{
+			const int index=*reinterpret_cast<const int*>(slotBase+0x58);
+			if (const auto sw=SuperWeaponTypeClass::Array.GetItemOrDefault(index))
+			{
+				if (const auto ext=SWTypeExt::Fetch(sw))
+				{
+					auto palette=ext->SidebarPal.Convert ? ext->SidebarPal.GetConvert() : FileSystem::CAMEO_PAL;
+					if (RasterImage::DrawIcon(ext->Icon.data(),DSurface::Sidebar,rasterBounds,palette))
+						return 0x6A9A43;
+				}
+			}
 		}
 	}
 

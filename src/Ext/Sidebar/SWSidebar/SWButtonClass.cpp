@@ -4,6 +4,7 @@
 #include <CCToolTip.h>
 
 #include <Utilities/AresFunctions.h>
+#include <Utilities/RasterImage.h>
 
 SWButtonClass::SWButtonClass(int superIdx, int x, int y, int width, int height)
 	: GadgetClass(x, y, width, height, (GadgetFlag::LeftPress | GadgetFlag::RightPress), false)
@@ -38,8 +39,14 @@ bool SWButtonClass::Draw(bool forced)
 	const auto pType = pSuper->Type;
 	const auto pSWExt = SWTypeExt::Fetch(pType);
 
-	// support for pcx cameos
-	if (const auto pPCXCameo = pSWExt->SidebarPCX.GetSurface())
+	// The rules-level Icon overrides all legacy sidebar image resources.
+	const RectangleStruct iconRect { location.X, location.Y, 60, 48 };
+	const auto iconPalette = pSWExt->SidebarPal.Convert ? pSWExt->SidebarPal.GetConvert() : FileSystem::CAMEO_PAL;
+	if (RasterImage::DrawIcon(pSWExt->Icon.data(), pSurface, iconRect, iconPalette))
+	{
+		// Icon was drawn; continue with the native status decorations below.
+	}
+	else if (const auto pPCXCameo = pSWExt->SidebarPCX.GetSurface())
 	{
 		PCX::Instance.BlitToSurface(&destRect, pSurface, pPCXCameo);
 	}
