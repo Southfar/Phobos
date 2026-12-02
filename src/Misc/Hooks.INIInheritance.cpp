@@ -332,7 +332,8 @@ DEFINE_HOOK(0x525C73, INIClass_LevelScope_MergeLine, 0x6)
 	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
 	return 0;
 }
-DEFINE_HOOK(0x525E47, INIClass_LevelScope_NewSection, 0x6)
+// Reset before section creation, outside Ares's 0x525E44..0x525E4A hook.
+DEFINE_HOOK(0x525DC1, INIClass_LevelScope_NewSection, 0x5)
 {
 	LevelScope = 1;
 	return 0;

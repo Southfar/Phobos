@@ -1,4 +1,4 @@
-# Veterancy-qualified production icons (Iteration XIV)
+# Veterancy-qualified production icons (Iteration 15)
 
 Both forms are equivalent in rulesmd.ini:
 
@@ -21,4 +21,4 @@ This iteration interprets only scoped Icon at levels above 1. Other higher-level
 
 Current sidebar selection uses level 1 for ordinary production and level 2 for the existing country/infiltration veteran-production predicate. A valid level 2 icon takes precedence over the ordinary Icon, followed by legacy artwork if neither loads. Level 3 and above are stored but cannot yet be selected by the existing production-rank resolver. Academy and independent spawn-veterancy mechanisms are not included. Native AltCameo remains a fallback. Icon resource formats are unchanged.
 
-The native hooks are at instruction boundaries in the supplied gamemd.exe. Runtime compatibility still requires testing; successful compilation alone does not establish it. Start a new skirmish for testing.
+Iteration 15 relocates the new-section reset hook to 0x525DC1, a complete five-byte CMP instruction in the supplied gamemd.exe. The Ares.dll .syhks00 table contains a seven-byte hook at 0x525E44, which overlapped the previous hook at 0x525E47. The four revised hook ranges do not overlap entries in that supplied Ares table. Runtime compatibility still requires testing; successful compilation alone does not establish it. Start a new skirmish for testing.
