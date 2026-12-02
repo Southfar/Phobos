@@ -111,10 +111,10 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->ShieldApplyArmorMult.Read(exINI, GameStrings::CombatDamage, "ShieldApplyArmorMult");
 	this->VeinholeWarhead.Read<true>(exINI, GameStrings::CombatDamage, "VeinholeWarhead");
 	this->MissingCameo.Read(pINI, GameStrings::AudioVisual, "MissingCameo");
-	this->CameoTextOffset.Read(exINI, GameStrings::AudioVisual, "CameoTextOffset");
-	this->CameoFont.Read(pINI, GameStrings::AudioVisual, "CameoFont");
+	this->IconTextOffset.Read(exINI, GameStrings::AudioVisual, "IconTextOffset");
+	this->IconFont.Read(pINI, GameStrings::AudioVisual, "IconFont");
 	this->CameoComposition.Read(pINI, GameStrings::AudioVisual);
-	Debug::Log("[CameoFont global] font=%s offset=%d,%d\n", *this->CameoFont.data() ? this->CameoFont.data() : "none", this->CameoTextOffset.Get().X, this->CameoTextOffset.Get().Y);
+	Debug::Log("[IconFont global] font=%s offset=%d,%d\n", *this->IconFont.data() ? this->IconFont.data() : "none", this->IconTextOffset.Get().X, this->IconTextOffset.Get().Y);
 
 	this->PlacementGrid_Translucency.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.Translucency");
 	this->PlacementGrid_TranslucencyWithPreview.Read(exINI, GameStrings::AudioVisual, "PlacementGrid.TranslucencyWithPreview");
@@ -719,8 +719,8 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->JumpjetRotateOnCrash)
 		.Process(this->VeinholeWarhead)
 		.Process(this->MissingCameo)
-		.Process(this->CameoTextOffset)
-		.Process(this->CameoFont)
+		.Process(this->IconTextOffset)
+		.Process(this->IconFont)
 		.Process(this->CameoComposition)
 		.Process(this->PlacementGrid_Translucency)
 		.Process(this->PlacementGrid_TranslucencyWithPreview)

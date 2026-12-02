@@ -74,8 +74,8 @@ public:
 	Valueable<bool> ImmuneToCrit;
 	Nullable<bool> MultiMindControl_ReleaseVictim;
 	Valueable<int> CameoPriority;
-	Nullable<Point2D> CameoTextOffset;
-	PhobosFixedString<0x100> CameoFont;
+	Nullable<Point2D> IconTextOffset;
+	PhobosFixedString<0x100> IconFont;
 	CameoLayers::Config CameoComposition;
 	PhobosPCXFile AltCameoPCX;
 	PhobosFixedString<0x100> Icon;
@@ -488,8 +488,8 @@ public:
 		, ImmuneToCrit { false }
 		, MultiMindControl_ReleaseVictim {}
 		, CameoPriority { 0 }
-		, CameoTextOffset {}
-		, CameoFont {}
+		, IconTextOffset {}
+		, IconFont {}
 		, AltCameoPCX {}
 		, CameoRaster {}
 		, AltCameoRaster {}

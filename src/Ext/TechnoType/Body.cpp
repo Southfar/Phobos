@@ -844,8 +844,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->VoiceCreated.Read(exINI, pSection, "VoiceCreated");
 
 	this->CameoPriority.Read(exINI, pSection, "CameoPriority");
-	this->CameoTextOffset.Read(exINI, pSection, "CameoTextOffset");
-	this->CameoFont.Read(pINI, pSection, "CameoFont");
+	this->IconTextOffset.Read(exINI, pSection, "IconTextOffset");
+	this->IconFont.Read(pINI, pSection, "IconFont");
 	if (pINI->Exists(pSection, "Icon"))
 		this->Icon.Read(pINI, pSection, "Icon");
 	this->CameoComposition.Read(pINI, pSection);
@@ -1477,8 +1477,8 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->ImmuneToCrit)
 		.Process(this->MultiMindControl_ReleaseVictim)
 		.Process(this->CameoPriority)
-		.Process(this->CameoTextOffset)
-		.Process(this->CameoFont)
+		.Process(this->IconTextOffset)
+		.Process(this->IconFont)
 		.Process(this->CameoComposition)
 		.Process(this->AltCameoPCX)
 		.Process(this->Icon)

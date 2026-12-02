@@ -153,7 +153,7 @@ DEFINE_HOOK(0x4E1A84, GadgetClass_DTOR_ClearCurrentOverGadget, 0x6)
 
 namespace
 {
-	const BitmapFont::Font* FindCameoFont(const char* name)
+	const BitmapFont::Font* FindIconFont(const char* name)
 	{
 		if (!*name || !_stricmp(name, "none"))
 			return nullptr;
@@ -428,12 +428,12 @@ DEFINE_HOOK(0x6A9AFB, StripClass_Draw_DynamicCameoText, 0x6)
 		const auto rules = RulesExt::Global();
 		if (const auto pExt = TechnoTypeExt::TryFetch(pType))
 		{
-			const char* localFont = pExt->CameoFont.data();
-			const char* globalFont = rules->CameoFont.data();
+			const char* localFont = pExt->IconFont.data();
+			const char* globalFont = rules->IconFont.data();
 			const char* fontName = *localFont ? localFont : (*globalFont ? globalFont : "none");
-			if (const auto font = FindCameoFont(fontName))
+			if (const auto font = FindIconFont(fontName))
 			{
-				const auto offset = pExt->CameoTextOffset.Get(rules->CameoTextOffset.Get());
+				const auto offset = pExt->IconTextOffset.Get(rules->IconTextOffset.Get());
 				DrawCameoInscription(DSurface::Sidebar, *font, pType->UIName, x, y, offset);
 			}
 		}

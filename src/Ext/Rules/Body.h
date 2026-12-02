@@ -59,8 +59,8 @@ public:
 		Nullable<WarheadTypeClass*> VeinholeWarhead;
 
 		PhobosFixedString<32u> MissingCameo;
-		Valueable<Point2D> CameoTextOffset;
-		PhobosFixedString<0x100> CameoFont;
+		Valueable<Point2D> IconTextOffset;
+		PhobosFixedString<0x100> IconFont;
 		CameoLayers::Config CameoComposition;
 
 		TranslucencyLevel PlacementGrid_Translucency;
@@ -571,8 +571,8 @@ public:
 			, JumpjetRotateOnCrash { true }
 			, VeinholeWarhead {}
 			, MissingCameo { GameStrings::XXICON_SHP }
-			, CameoTextOffset { { 0, 38 } }
-			, CameoFont {}
+			, IconTextOffset { { 0, 38 } }
+			, IconFont {}
 
 			, PlacementGrid_Translucency { 0 }
 			, PlacementGrid_TranslucencyWithPreview { }

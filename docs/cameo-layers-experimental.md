@@ -16,8 +16,8 @@ Rules INI, [AudioVisual] and individual TechnoType sections. Local attributes ov
     CameoOverlay1.Row45.Opacity=60%
     CameoOverlay1.Row46.Opacity=70%
     CameoOverlay1.Row47.Opacity=80%
-    CameoFont=EDITFNT.FNT
-    CameoTextOffset=0,38
+    IconFont=EDITFNT.FNT
+    IconTextOffset=0,38
 
 Both Cameo and CameoOverlayN accept .Color (RGB or none), .Opacity, .RowX, .ColumnY, .RowX.Opacity, .ColumnY.Opacity. Overlays additionally accept .Image and .Offset. Overlay indices 0-255 are sparse and drawn in ascending order. Coordinates are zero-based and inclusive; absent intervals allow the entire axis; reversed intervals clip the whole line. Opacity accepts percentages or fractions 0-1; intersections multiply the overall, row and column coefficients.
 
