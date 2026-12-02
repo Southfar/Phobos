@@ -387,7 +387,8 @@ void CameoLayers::Begin(TechnoTypeClass* type, int x, int y)
 	const auto& global=RulesExt::Global()->CameoComposition;
 	const auto& local=ext->CameoComposition;
 	if (global.Entries.empty() && local.Entries.empty()) return;
-	pass.Layers=Resolve(global,local);
+	const int level=ext->ProducesVeteran(HouseClass::CurrentPlayer) ? 2 : 1;
+	pass.Layers=Resolve(global,local,level);
 	if (pass.Layers.empty()) return;
 	pass.Clip=Drawing::Intersect(RectangleStruct{x,y,60,48},surface->GetRect());
 	if (pass.Clip.Width<=0 || pass.Clip.Height<=0) return;

@@ -10,6 +10,7 @@
 #include <Drawing.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -84,6 +85,77 @@ namespace
 		return true;
 	}
 
+
+	SHPStruct* LoadIconSHP(const char* name)
+	{
+		if (!name || !*name || !_stricmp(name,"none") || !_stricmp(name,"<none>"))
+			return nullptr;
+		std::string filename(name);
+		const auto ext=filename.find_last_of('.');
+		const auto slash=filename.find_last_of("/\\");
+		if (ext==std::string::npos || (slash!=std::string::npos && ext<slash))
+			filename+=".shp";
+		else if (_stricmp(filename.c_str()+ext,".shp"))
+			return nullptr;
+		if (filename.size()>255)
+			return nullptr;
+		// FileSystem owns the native SHP cache; do not free or replace the type's legacy pointer.
+		return FileSystem::LoadSHPFile(filename.c_str());
+	}
+
+	bool DecodeIconSHP(const char* name, RasterData& out)
+	{
+		auto shape=LoadIconSHP(name);
+		auto data=shape ? shape->GetData() : nullptr;
+		auto palette=FileSystem::CAMEO_PAL;
+		if (!data || !palette || data->Frames<1 ||
+			data->Width<=0 || data->Height<=0 || data->Width>2048 || data->Height>2048)
+			return false;
+
+		const int width=data->Width, height=data->Height;
+		// Two isolated renders distinguish transparent pixels from opaque black
+		// without ever modifying the live sidebar during resource decoding.
+		BSurface scratch(width,height);
+		if (scratch.GetBytesPerPixel()!=2)
+			return false;
+		std::vector<WORD> first(static_cast<size_t>(width)*height);
+		std::vector<BYTE> rgba(first.size()*4);
+		for (int pass=0; pass<2; ++pass)
+		{
+			const int pitch=scratch.GetPitch()/sizeof(WORD);
+			if (pitch<width) return false;
+			auto pixels=static_cast<WORD*>(scratch.Lock(0,0));
+			if (!pixels) return false;
+			for (int y=0; y<height; ++y)
+				std::fill_n(pixels+y*pitch,width,static_cast<WORD>(pass ? 0xFFFF : 0));
+			scratch.Unlock();
+			Point2D pos{0,0};
+			auto bounds=scratch.GetRect();
+			CC_Draw_Shape(&scratch,palette,shape,0,&pos,&bounds,BlitterFlags::bf_400,
+				0,0,ZGradient::Ground,1000,0,nullptr,0,0,0);
+			pixels=static_cast<WORD*>(scratch.Lock(0,0));
+			if (!pixels) return false;
+			for (int y=0; y<height; ++y)
+				for (int x=0; x<width; ++x)
+				{
+					const size_t i=static_cast<size_t>(y)*width+x;
+					const WORD value=pixels[y*pitch+x];
+					if (!pass) first[i]=value;
+					else if (first[i]==value)
+					{
+						auto dest=rgba.data()+i*4;
+						Drawing::Int_To_RGB(value,dest[0],dest[1],dest[2]);
+						dest[3]=255;
+					}
+				}
+			scratch.Unlock();
+		}
+		out.Width=width;
+		out.Height=height;
+		out.RGBA=std::move(rgba);
+		return true;
+	}
+
 	const RasterData* CachedRaster(const char* name)
 	{
 		static std::map<std::string, RasterData> cache;
@@ -98,7 +170,16 @@ namespace
 RasterImage::View RasterImage::Pixels(const char* name)
 {
 	if (!IsSupported(name))
-		return {};
+	{
+		if (!name || !*name || !FileSystem::CAMEO_PAL)
+			return {};
+		static std::map<std::string, RasterData> cache;
+		const auto entry=cache.try_emplace(name);
+		auto& data=entry.first->second;
+		if (entry.second && !DecodeIconSHP(name,data))
+			Debug::Log("[RasterImage] Could not decode SHP overlay %s\n",name);
+		return data.RGBA.empty() ? View{} : View{static_cast<int>(data.Width),static_cast<int>(data.Height),data.RGBA.data()};
+	}
 	if (IsPCX(name))
 	{
 		static std::map<std::string, RasterData> cache;
@@ -192,17 +273,7 @@ bool RasterImage::DrawIcon(const char* name, DSurface* surface, const RectangleS
 		return false;
 	if (IsSupported(name))
 		return Draw(name,surface,dest);
-	std::string filename(name);
-	const auto ext=filename.find_last_of('.');
-	const auto slash=filename.find_last_of("/\\");
-	if (ext==std::string::npos || (slash!=std::string::npos && ext<slash))
-		filename+=".shp";
-	else if (_stricmp(filename.c_str()+ext,".shp"))
-		return false;
-	if (filename.size()>255)
-		return false;
-	// FileSystem owns the native SHP cache; do not free or replace the type's legacy pointer.
-	auto shp=FileSystem::LoadSHPFile(filename.c_str());
+	auto shp=LoadIconSHP(name);
 	if (!shp)
 		return false;
 	const auto data=shp->GetData();

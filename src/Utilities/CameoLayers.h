@@ -1,5 +1,6 @@
 #pragma once
 #include <Utilities/TemplateDef.h>
+#include <Utilities/LevelINI.h>
 #include <CCINIClass.h>
 #include <algorithm>
 #include <cctype>
@@ -15,14 +16,14 @@ namespace CameoLayers
 	enum class Kind : int { Color, Opacity, Image, Offset, Row, Column, RowOpacity, ColumnOpacity };
 	struct Entry
 	{
-		int Layer = -1, Index = 0;
+		int Layer = -1, Index = 0, Level = 1;
 		Kind Property = Kind::Opacity;
 		int A = 0, B = 0, C = 0;
 		std::string Image;
 		template<class T> bool Serialize(T& s)
 		{
 			return s.Process(Layer).Process(Index).Process(Property)
-				.Process(A).Process(B).Process(C).Process(Image).Success();
+				.Process(A).Process(B).Process(C).Process(Image).Process(Level).Success();
 		}
 		bool Load(PhobosStreamReader& s, bool) { return Serialize(s); }
 		bool Save(PhobosStreamWriter& s) const { return const_cast<Entry*>(this)->Serialize(s); }
@@ -44,12 +45,26 @@ namespace CameoLayers
 
 	inline bool ParseKey(const char* key, Entry& e)
 	{
-		if (!_strnicmp(key, "CameoOverlay", 12))
+		std::string_view qualified(key);
+		const auto prefix = LevelINI::Qualifier;
+		if (qualified.size() >= prefix.size() &&
+			LevelINI::Equal(qualified.substr(0, prefix.size()), prefix))
 		{
-			key += 12;
+			qualified.remove_prefix(prefix.size());
+			if (!LevelINI::Number(qualified, e.Level) || e.Level < 1 ||
+				qualified.empty() || qualified.front() != '/')
+				return false;
+			qualified.remove_prefix(1);
+			key = qualified.data();
+		}
+		if (!_strnicmp(key, "IconOverlay", 11) || !_strnicmp(key, "CameoOverlay", 12))
+		{
+			key += !_strnicmp(key, "IconOverlay", 11) ? 11 : 12;
 			if (!Number(key, e.Layer, 255) || *key++ != '.')
 				return false;
 		}
+		else if (!_strnicmp(key, "Icon.", 5))
+			key += 5;
 		else if (!_strnicmp(key, "Cameo.", 6))
 			key += 6;
 		else
@@ -130,7 +145,7 @@ namespace CameoLayers
 					continue;
 				}
 				auto old = std::find_if(Entries.begin(), Entries.end(), [&](const Entry& a) {
-					return a.Layer == e.Layer && a.Index == e.Index && a.Property == e.Property;
+					return a.Level == e.Level && a.Layer == e.Layer && a.Index == e.Index && a.Property == e.Property;
 				});
 				if (old == Entries.end()) Entries.push_back(std::move(e));
 				else *old = std::move(e);
@@ -182,11 +197,22 @@ namespace CameoLayers
 	};
 
 	using Stack = std::map<int, Layer>;
-	inline Stack Resolve(const Config& global, const Config& local)
+	inline Stack Resolve(const Config& global, const Config& local, int level = 1)
 	{
 		Stack stack;
-		for (const auto& e : global.Entries) stack[e.Layer].Apply(e);
-		for (const auto& e : local.Entries) stack[e.Layer].Apply(e);
+		std::map<int, std::vector<const Entry*>> levels;
+		const auto collect = [&](const Config& config)
+		{
+			for (const auto& e : config.Entries)
+				if (e.Level <= level)
+					levels[e.Level].push_back(&e);
+		};
+		// Within each rank, the local definition overrides the global one.
+		collect(global);
+		collect(local);
+		for (const auto& rank : levels)
+			for (const auto e : rank.second)
+				stack[e->Layer].Apply(*e);
 		return stack;
 	}
 
