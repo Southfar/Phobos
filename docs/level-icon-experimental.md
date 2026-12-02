@@ -1,23 +1,24 @@
-# Level-qualified production icons (Iteration XIII)
+# Veterancy-qualified production icons (Iteration XIV)
 
-Both of these spellings are equivalent in rulesmd.ini:
-
-    [E1]
-    Icon = CONSICON
-    Lv = 2 / Icon = CONSVET
-    Lv = 3 / Icon = CONSELT
+Both forms are equivalent in rulesmd.ini:
 
     [E1]
     Icon = CONSICON
-    Lv = 2
+    VeterancyLevel = 2 / Icon = CONSVET
+    VeterancyLevel = 3 / Icon = CONSELT
+
+    [E1]
+    VeterancyLevel = 1
+    Icon = CONSICON
+    VeterancyLevel = 2
     Icon = CONSVET
-    Lv = 3
+    VeterancyLevel = 3
     Icon = CONSELT
 
-Spaces and tabs around the qualifier and delimiters are lexically insignificant. Whitespace inside a literal value is preserved. Positive decimal levels are stored sparsely, up to INT_MAX, not limited to the three current ranks. Standalone Lv opens a scope for subsequent keys in that section; another Lv or a section header ends it; Lv = 0 explicitly returns to root scope. Qualified one-line keys do not change the open scope. Put ordinary root properties before the standalone Lv lines or use Lv = 0. The parser internally rewrites the keys as Lv2/Icon, etc., before the native first-equals split.
+The implicit level is 1. An explicit VeterancyLevel = 1 returns to the ordinary definition. Level 1 properties normalize to unqualified keys; higher levels normalize to VeterancyLevel2/Icon, etc. Standalone qualifiers open a section-local scope; one-line qualifiers do not change it. Spaces and tabs around delimiters are insignificant. Positive decimal ranks up to INT_MAX are supported. Zero is not a scope terminator. The experimental Lv spelling is retired without an alias.
 
-This iteration consumes only scoped Icon. Other scoped properties are kept separate from the root, but not interpreted. No general attribute inheritance, level-dependent font or portrait, or section syntax [E1/Lv=2] has been implemented.
+This iteration interprets only scoped Icon at levels above 1. Other higher-level properties are kept separate from ordinary properties but are not interpreted. No general attribute inheritance, alternate production entry points, level-dependent buildability, or promotion changes have been implemented.
 
-Current production selection is level 1 for rookie, 2 when the existing country/infiltration-based veteran cameo predicate is true. A valid exact level icon wins, followed by the unqualified Icon, followed by the existing legacy art path. Level 3 (Elite) and higher definitions are retained, but not displayed by the current binary production rank resolver; a subsequent level system is needed to select them. No unit promotion changes the production button. Academy and other independent spawn-veterancy mechanisms are not yet modeled by the sidebar rank resolver. Native legacy AltCameo still works when no new icon loads. The renderer supports the same resource formats as Icon.
+Current sidebar selection uses level 1 for ordinary production and level 2 for the existing country/infiltration veteran-production predicate. A valid level 2 icon takes precedence over the ordinary Icon, followed by legacy artwork if neither loads. Level 3 and above are stored but cannot yet be selected by the existing production-rank resolver. Academy and independent spawn-veterancy mechanisms are not included. Native AltCameo remains a fallback. Icon resource formats are unchanged.
 
-INI parser hooks cover fresh and merge paths; addresses verified in the provided gamemd.exe and no exact addresses overlap the provided Ares hook table. Runtime compatibility still requires testing. Serialized data changes; start a fresh skirmish.
+The native hooks are at instruction boundaries in the supplied gamemd.exe. Runtime compatibility still requires testing; successful compilation alone does not establish it. Start a new skirmish for testing.

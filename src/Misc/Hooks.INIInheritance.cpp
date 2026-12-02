@@ -308,7 +308,7 @@ DEFINE_FUNCTION_JUMP(CALL, 0x545FD4, IsometricTileTypeClass_ReadINI_TilesInSet_W
 // use different loops; both reset their scope for each section.
 namespace
 {
-	int LevelScope = 0;
+	int LevelScope = 1;
 	void NormalizeLevelLine(char* line)
 	{
 		const auto normalized = LevelINI::Normalize(line, LevelScope);
@@ -324,7 +324,7 @@ namespace
 }
 DEFINE_HOOK(0x525BFA, INIClass_LevelScope_MergeSection, 0xC)
 {
-	LevelScope = 0;
+	LevelScope = 1;
 	return 0;
 }
 DEFINE_HOOK(0x525C73, INIClass_LevelScope_MergeLine, 0x6)
@@ -334,7 +334,7 @@ DEFINE_HOOK(0x525C73, INIClass_LevelScope_MergeLine, 0x6)
 }
 DEFINE_HOOK(0x525E47, INIClass_LevelScope_NewSection, 0x6)
 {
-	LevelScope = 0;
+	LevelScope = 1;
 	return 0;
 }
 DEFINE_HOOK(0x525E85, INIClass_LevelScope_NewLine, 0x8)
