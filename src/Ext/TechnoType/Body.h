@@ -2,6 +2,7 @@
 #include <Ext/ObjectType/Body.h>
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
+#include <Utilities/CameoLayers.h>
 
 #include <New/Type/AttachEffectTypeClass.h>
 #include <New/Type/ShieldTypeClass.h>
@@ -73,7 +74,23 @@ public:
 	Valueable<bool> ImmuneToCrit;
 	Nullable<bool> MultiMindControl_ReleaseVictim;
 	Valueable<int> CameoPriority;
+	Nullable<Point2D> IconTextOffset;
+	PhobosFixedString<0x100> IconFont;
+	CameoLayers::Config CameoComposition;
 	PhobosPCXFile AltCameoPCX;
+	PhobosFixedString<0x100> Icon;
+	struct LevelIconEntry
+	{
+		int Level = 1;
+		std::string Image;
+		bool Load(PhobosStreamReader& s, bool) { return s.Process(Level).Process(Image).Success(); }
+		bool Save(PhobosStreamWriter& s) const { return s.Process(Level).Process(Image).Success(); }
+	};
+	std::vector<LevelIconEntry> LevelIcons;
+	const char* GetLevelIcon(int level) const;
+	bool ProducesVeteran(HouseClass* pHouse) const;
+	PhobosFixedString<0x100> CameoRaster;
+	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;
 	Nullable<int> InitialStrength;
 	Nullable<bool> ReloadInTransport;
@@ -481,7 +498,11 @@ public:
 		, ImmuneToCrit { false }
 		, MultiMindControl_ReleaseVictim {}
 		, CameoPriority { 0 }
+		, IconTextOffset {}
+		, IconFont {}
 		, AltCameoPCX {}
+		, CameoRaster {}
+		, AltCameoRaster {}
 		, NoManualMove { false }
 		, InitialStrength {}
 		, ReloadInTransport {}
