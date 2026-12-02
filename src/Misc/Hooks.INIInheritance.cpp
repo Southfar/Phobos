@@ -1,4 +1,5 @@
 #include <Utilities/TemplateDef.h>
+#include <Utilities/LevelINI.h>
 
 #include <CRC.h>
 
@@ -301,3 +302,43 @@ int __fastcall IsometricTileTypeClass_ReadINI_TilesInSet_Wrapper(INIClass* pThis
 }
 
 DEFINE_FUNCTION_JUMP(CALL, 0x545FD4, IsometricTileTypeClass_ReadINI_TilesInSet_Wrapper);
+
+// Both native INI input paths read a 512-byte line into [ESP+78h].
+// Normalize before splitting '='. The merge path and new-section path
+// use different loops; both reset their scope for each section.
+namespace
+{
+	int LevelScope = 0;
+	void NormalizeLevelLine(char* line)
+	{
+		const auto normalized = LevelINI::Normalize(line, LevelScope);
+		if (normalized.size() < 512)
+			memcpy(line,normalized.c_str(),normalized.size()+1);
+		else
+		{
+			// Never allow an overlong scoped line to leak into root attributes.
+			line[0] = ';';
+			line[1] = '\0';
+		}
+	}
+}
+DEFINE_HOOK(0x525BFA, INIClass_LevelScope_MergeSection, 0xC)
+{
+	LevelScope = 0;
+	return 0;
+}
+DEFINE_HOOK(0x525C73, INIClass_LevelScope_MergeLine, 0x6)
+{
+	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
+	return 0;
+}
+DEFINE_HOOK(0x525E47, INIClass_LevelScope_NewSection, 0x6)
+{
+	LevelScope = 0;
+	return 0;
+}
+DEFINE_HOOK(0x525E85, INIClass_LevelScope_NewLine, 0x8)
+{
+	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
+	return 0;
+}

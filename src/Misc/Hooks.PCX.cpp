@@ -308,6 +308,9 @@ DEFINE_HOOK(0x6A99F3, StripClass_Draw_DrawMissing, 0x6)
 	{
 		if (const auto ext = TechnoTypeExt::TryFetch(pType))
 		{
+			const int level = ext->ProducesVeteran(HouseClass::CurrentPlayer) ? 2 : 1;
+			if (RasterImage::DrawIcon(ext->GetLevelIcon(level), DSurface::Sidebar, rasterBounds))
+				return 0x6A9A43;
 			if (RasterImage::DrawIcon(ext->Icon.data(), DSurface::Sidebar, rasterBounds))
 				return 0x6A9A43;
 			const char* name = ext->CameoRaster.data();

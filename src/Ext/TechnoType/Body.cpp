@@ -1,3 +1,4 @@
+#include <Utilities/LevelINI.h>
 #include <Utilities/RasterImage.h>
 #include <JumpjetLocomotionClass.h>
 
@@ -288,15 +289,29 @@ int TechnoTypeExt::SelectMultiWeapon(TechnoClass* const pThis, AbstractClass* co
 	return 0;
 }
 
-// Ares 0.A source
+const char* TechnoTypeExt::GetLevelIcon(int level) const
+{
+	for (const auto& entry : this->LevelIcons)
+		if (entry.Level == level)
+			return entry.Image.c_str();
+	return nullptr;
+}
+
+// Preserve the old alternate-cameo eligibility, but separate it from
+// production-rank determination (new icons need no legacy AltCameo).
 bool TechnoTypeExt::CameoIsVeteran(HouseClass* pHouse) const
 {
-	const auto pThis = this->OwnerObject();;
+	const auto pThis = this->OwnerObject();
+	return (pThis->AltCameo || this->AltCameoPCX.Exists()
+		|| RasterImage::IsSupported(this->AltCameoRaster.data())) && this->ProducesVeteran(pHouse);
+}
 
-	if (!pThis->AltCameo && !this->AltCameoPCX.Exists()
-		&& !RasterImage::IsSupported(this->AltCameoRaster.data()))
+// Ares 0.A source
+bool TechnoTypeExt::ProducesVeteran(HouseClass* pHouse) const
+{
+	if (!pHouse || !pHouse->Type)
 		return false;
-
+	const auto pThis = this->OwnerObject();
 	const auto pCountry = pHouse->Type;
 
 	struct DummyHouseExtHere
@@ -848,6 +863,18 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->IconFont.Read(pINI, pSection, "IconFont");
 	if (pINI->Exists(pSection, "Icon"))
 		this->Icon.Read(pINI, pSection, "Icon");
+	// Qualified keys have been normalized before native INI indexing.
+	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	{
+		const auto key = pINI->GetKeyName(pSection, i);
+		int level = 0;
+		if (!key || !LevelINI::IconKey(key,level)) continue;
+		char value[256] {};
+		if (!pINI->ReadString(pSection,key,"",value)) continue;
+		auto it = std::find_if(this->LevelIcons.begin(),this->LevelIcons.end(),[level](const LevelIconEntry& e){ return e.Level == level; });
+		if (it == this->LevelIcons.end()) this->LevelIcons.push_back({level,value});
+		else it->Image = value;
+	}
 	this->CameoComposition.Read(pINI, pSection);
 
 	this->WarpOut.Read(exINI, pSection, "WarpOut");
@@ -1482,6 +1509,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->CameoComposition)
 		.Process(this->AltCameoPCX)
 		.Process(this->Icon)
+		.Process(this->LevelIcons)
 		.Process(this->CameoRaster)
 		.Process(this->AltCameoRaster)
 		.Process(this->NoManualMove)

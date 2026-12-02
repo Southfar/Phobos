@@ -79,6 +79,16 @@ public:
 	CameoLayers::Config CameoComposition;
 	PhobosPCXFile AltCameoPCX;
 	PhobosFixedString<0x100> Icon;
+	struct LevelIconEntry
+	{
+		int Level = 1;
+		std::string Image;
+		bool Load(PhobosStreamReader& s, bool) { return s.Process(Level).Process(Image).Success(); }
+		bool Save(PhobosStreamWriter& s) const { return s.Process(Level).Process(Image).Success(); }
+	};
+	std::vector<LevelIconEntry> LevelIcons;
+	const char* GetLevelIcon(int level) const;
+	bool ProducesVeteran(HouseClass* pHouse) const;
 	PhobosFixedString<0x100> CameoRaster;
 	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;
