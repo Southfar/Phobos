@@ -208,13 +208,15 @@ bool RasterImage::DrawIcon(const char* name, DSurface* surface, const RectangleS
 	const auto data=shp->GetData();
 	if (!data || data->Frames<1 || data->Width!=dest.Width || data->Height!=dest.Height)
 		return false;
-	auto clip=Drawing::Intersect(dest,surface->GetRect());
-	if (clip.Width<=0 || clip.Height<=0)
+	// DrawSHP uses surface bounds, not the destination rectangle (as in the native sidebar).
+	auto bounds=surface->GetRect();
+	const auto visible=Drawing::Intersect(dest,bounds);
+	if (visible.Width<=0 || visible.Height<=0)
 		return false;
 	Point2D pos{dest.X,dest.Y};
 	auto convert=palette ? palette : FileSystem::CAMEO_PAL;
 	if (!convert) return false;
-	surface->DrawSHP(convert,shp,0,&pos,&clip,BlitterFlags::bf_400,0,0,ZGradient::Ground,1000,0,nullptr,0,0,0);
+	surface->DrawSHP(convert,shp,0,&pos,&bounds,BlitterFlags::bf_400,0,0,ZGradient::Ground,1000,0,nullptr,0,0,0);
 	return true;
 }
 
