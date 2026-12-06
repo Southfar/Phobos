@@ -92,6 +92,7 @@ public:
 	PhobosFixedString<0x100> CameoRaster;
 	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;
+	Valueable<bool> Scatters;
 	Nullable<int> InitialStrength;
 	Nullable<bool> ReloadInTransport;
 	Valueable<bool> ForbidParallelAIQueues;
@@ -504,6 +505,7 @@ public:
 		, CameoRaster {}
 		, AltCameoRaster {}
 		, NoManualMove { false }
+		, Scatters { false }
 		, InitialStrength {}
 		, ReloadInTransport {}
 		, ForbidParallelAIQueues { false }

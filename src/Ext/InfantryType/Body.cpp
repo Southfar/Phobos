@@ -13,6 +13,10 @@ void InfantryTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	const char* pSection = pThis->ID;
 	INI_EX exINI(pINI);
 
+	// Native art loading has already populated Crawls. A rules definition wins;
+	// an omitted definition preserves the native/art value for compatibility.
+	pThis->Crawls = pINI->ReadBool(pSection, "Crawls", pThis->Crawls);
+
 	this->Slaved_OwnerWhenMasterKilled.Read(exINI, pSection, "Slaved.OwnerWhenMasterKilled");
 	this->SlavesFreeSound.Read(exINI, pSection, "SlavesFreeSound");
 	this->NotHuman_RandomDeathSequence.Read(exINI, pSection, "NotHuman.RandomDeathSequence");

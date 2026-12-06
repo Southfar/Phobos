@@ -3649,3 +3649,14 @@ CanTargetVeterancy=all      ; List of Affected Veterancy Enumeration (none|rooki
 ```{note}
 `CanTarget` explicitly requires either `all` or `empty` to be listed for the weapon to be able to fire at cells containing no TechnoTypes.
 ```
+
+
+### Experimental rules-level crawling and scattering (Southfar iteration 18)
+
+```ini
+[E1] ; InfantryType
+Crawls=yes ; rules value overrides art; omission retains the existing art/default value
+Scatters=yes ; grant the native SCATTER ability at any veterancy rank
+```
+
+`Crawls` writes the existing native infantry field after its normal rules/art read. It does not create missing animation sequences. `Scatters` is a TechnoType Boolean defaulting to no. It grants the native SCATTER ability, without removing that ability from veteran/elite definitions when false. It does not force scattering or change mission restrictions, global PlayerScatter, pathfinding or projectile detection. Only callers using the native HasAbility function receive the new grant; independent/inlined checks are not addressed by this experimental implementation. New serialized fields require a fresh game. Build, native hook interoperability and runtime behavior require verification.

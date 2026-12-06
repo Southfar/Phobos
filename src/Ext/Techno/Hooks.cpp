@@ -14,6 +14,38 @@
 #include <Utilities/AresFunctions.h>
 #include <Misc/FlyingStrings.h>
 
+// Replace the native nonvirtual HasAbility entry point, retaining the rank
+// checks for every native ability. Scatters grants SCATTER at any rank only.
+// The __fastcall wrapper consumes ECX (this), ignores EDX, and takes the
+// original stack argument; the callee cleans that argument as in __thiscall.
+static bool __fastcall TechnoClass_HasAbility_Scatters(TechnoClass* pThis, void*, Ability ability)
+{
+	if (ability == Ability::Scatter)
+	{
+		if (auto const ext = TechnoTypeExt::TryFetch(pThis->GetTechnoType()))
+			if (ext->Scatters.Get())
+				return true;
+	}
+
+	const auto index = static_cast<int>(ability);
+	if (index < 0 || index > static_cast<int>(Ability::Crusher))
+		return false;
+
+	if (!pThis->Veterancy.IsVeteran() && !pThis->Veterancy.IsElite())
+		return false;
+
+	const auto type = pThis->GetTechnoType();
+	if (!type)
+		return false;
+
+	if (pThis->Veterancy.IsElite())
+		return type->VeteranAbilities[ability] || type->EliteAbilities[ability];
+
+	return type->VeteranAbilities[ability];
+}
+
+DEFINE_FUNCTION_JUMP(LJMP, 0x70D0D0, TechnoClass_HasAbility_Scatters);
+
 #pragma region GetTechnoType
 
 // Avoid secondary jump
