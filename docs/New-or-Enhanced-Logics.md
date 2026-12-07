@@ -3673,15 +3673,13 @@ Name = Otto, Strength = 50, Speed = 5
 (Owner = HRE, Germans, Saxons), C4, -Cloakable
 Crawls, +Fearless
 
-IF VeterancyLevel = 2 THEN
+? VeterancyLevel = 2
     Scatters
-ENDIF
-IF Health <= 25% THEN
+? Strength <= 25%
     -Scatters
-ENDIF
 ```
 
-Bare keys and +key mean key=1; -key means key=0. Commas separate statements only outside parentheses and quoted strings. Quoted whole values are unquoted; semicolons in literal values and empty assignments are not supported by this iteration. List mutation, nested IF, ELSE, inline THEN bodies, compound predicates, and arbitrary conditional attributes are not implemented. Unsupported guarded assignments are skipped and logged, never applied unconditionally. The first runtime consumer is Scatters; it evaluates the current rank (1 rookie, 2 veteran, 3 elite) or current Health (absolute or percentage of type Strength) when the native ability query executes. = is equality within IF and assignment elsewhere. !=, <, <=, >, >= are also accepted in predicates. Matching rules are evaluated in ordinal order; the last matching rule supersedes base and native SCATTER grants. Existing unconditional Scatters behavior otherwise remains unchanged. Global or forced scatter is not overridden. Scoped conditional keys are serialized; use a fresh game. Health is not a root alias for Strength yet.
+Bare keys and +key mean key=1; -key means key=0. Commas separate statements only outside parentheses and quoted strings. Quoted whole values are unquoted; semicolons in literal values and empty assignments are not supported by this iteration. Iteration 22 introduces `?` predicate headers with indented bodies. A noncomment line at the same or lesser indentation closes the block; blank lines and comments do not. A section boundary always closes the block. Tabs advance to four-column stops. Legacy IF/THEN/ENDIF remains accepted for compatibility, but do not mix the styles within a block. List mutation, nested conditions, ELSE, inline bodies, compound predicates, and arbitrary conditional attributes are not implemented. Unsupported guarded assignments are skipped and logged, never applied unconditionally. The first runtime consumer is Scatters; it evaluates the current rank (1 rookie, 2 veteran, 3 elite) or current Health/Strength (absolute or percentage of type Strength) when the native ability query executes. Strength is a predicate alias for Health only; `? Strength = 20%` checks current health against 20% of the type maximum. = is equality within a predicate and assignment elsewhere. !=, <, <=, >, >= are also accepted in predicates. Matching rules are evaluated in ordinal order; the last matching rule supersedes base and native SCATTER grants. Existing unconditional Scatters behavior otherwise remains unchanged. Global or forced scatter is not overridden. Scoped conditional keys are serialized; use a fresh game. Health is not a root alias for Strength yet.
 
 Control syntax and a limited table of common attribute names are case-insensitive; universal case-insensitive native section, attribute and type-ID lookup is not implemented. Preserve original spelling for other names. The new grammar hooks native Read_Line at 0x65D5C0 and expands only the INI loader's calls; executable ABI, Ares interoperability, build and in-game behavior require verification. Test fixture: tests/extended-ini.cpp.
 

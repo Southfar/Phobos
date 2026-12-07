@@ -72,6 +72,7 @@ namespace ExtendedINI
 		Predicate p;
 		if (Starts(s, "VeterancyLevel")) s.remove_prefix(14);
 		else if (Starts(s, "Health")) { p.Field = 1; s.remove_prefix(6); }
+		else if (Starts(s, "Strength")) { p.Field = 1; s.remove_prefix(8); }
 		else return false;
 		s = Trim(s);
 		constexpr std::string_view ops[] = { "!=", "<=", ">=", "=", "<", ">" };
@@ -153,6 +154,19 @@ namespace ExtendedINI
 		out = std::move(parsed);
 		return true;
 	}
+	// Indentation is significant only inside question-header blocks. Tabs advance
+	// to the next four-column stop so mixed indentation is deterministic.
+	inline int Indentation(std::string_view raw)
+	{
+		int column = 0;
+		for (char c : raw)
+		{
+			if (c == ' ') ++column;
+			else if (c == '\t') column += 4 - column % 4;
+			else break;
+		}
+		return column;
+	}
 	struct State
 	{
 		bool Enabled = false;
@@ -160,6 +174,9 @@ namespace ExtendedINI
 		bool InIf = false;
 		bool ValidIf = false;
 		int Nested = 0;
+		int QuestionIndent = -1;
+		int RejectedIndent = -1;
+		bool ValidQuestion = false;
 		Predicate Guard;
 		int Ordinal = 0;
 
@@ -179,6 +196,8 @@ namespace ExtendedINI
 				InSection = true;
 				InIf = ValidIf = false;
 				Nested = Ordinal = 0;
+				QuestionIndent = RejectedIndent = -1;
+				ValidQuestion = false;
 				return { std::string(raw) };
 			}
 			if (!Enabled || !InSection || line.empty() || line.front() == ';')
@@ -186,6 +205,40 @@ namespace ExtendedINI
 
 			// Control lines allow normal trailing comments.
 			auto control = Trim(line.substr(0, line.find(';')));
+			const int indent = Indentation(raw);
+			if (QuestionIndent >= 0 && indent <= QuestionIndent)
+			{
+				QuestionIndent = RejectedIndent = -1;
+				ValidQuestion = false;
+			}
+			if (RejectedIndent >= 0 && indent <= RejectedIndent)
+				RejectedIndent = -1;
+			const bool legacyStart = Starts(control, "IF") && control.size() > 2 &&
+				std::isspace(static_cast<unsigned char>(control[2]));
+			if (!control.empty() && control.front() == '?')
+			{
+				if (QuestionIndent >= 0)
+				{
+					if (RejectedIndent < 0) RejectedIndent = indent;
+					error = "nested predicates are not implemented";
+					return {};
+				}
+				QuestionIndent = indent;
+				ValidQuestion = !InIf && ParsePredicate(Trim(control.substr(1)), Guard);
+				if (!ValidQuestion) error = InIf ? "mixed nested predicates are not implemented" :
+					"unsupported or invalid ? predicate";
+				return {};
+			}
+			if (QuestionIndent >= 0)
+			{
+				if (!ValidQuestion || RejectedIndent >= 0) return {};
+				if (legacyStart || Equal(control, "ENDIF"))
+				{
+					ValidQuestion = false;
+					error = "legacy IF inside a ? block is not supported";
+					return {};
+				}
+			}
 			if (Equal(control, "ENDIF"))
 			{
 				if (Nested > 0) --Nested;
@@ -193,8 +246,7 @@ namespace ExtendedINI
 				else InIf = ValidIf = false;
 				return {};
 			}
-			if (Starts(control, "IF") && control.size() > 2 &&
-				std::isspace(static_cast<unsigned char>(control[2])))
+			if (legacyStart)
 			{
 				if (InIf)
 				{
@@ -220,12 +272,12 @@ namespace ExtendedINI
 			std::vector<std::string> result;
 			for (const auto& s : stmts)
 			{
-				if (!InIf) { result.push_back(s.Key + "=" + s.Value); continue; }
+				if (!InIf && QuestionIndent < 0) { result.push_back(s.Key + "=" + s.Value); continue; }
 				// Until more attributes have instance-level resolvers, reject them
 				// rather than accidentally alter the shared TechnoType.
 				if (!Equal(s.Key, "Scatters"))
 				{
-					error = "IF currently supports Scatters only";
+					error = "conditional blocks currently support Scatters only";
 					continue;
 				}
 				bool value;
