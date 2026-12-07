@@ -1,4 +1,7 @@
 #include <PreviewClass.h>
+#include <AbstractTypeClass.h>
+#include <set>
+#include <string>
 #include <ThemeClass.h>
 
 #include <Ext/House/Body.h>
@@ -669,4 +672,50 @@ DEFINE_HOOK(0x6DBEA3, TacticalClass_DrawRadialIndicator_Building_Extras, 0x7)
 
 	R->EAX(pCurrentBuilding->GetRadialIndicatorRange());
 	return ContinueAfter;
+}
+
+
+// Resolve omitted UIName labels to the current INI Name. Keep the label empty
+// so subsequent rules/map loads can recompute the fallback, and the native
+// serializer still stores Name and UINameLabel rather than a custom pointer.
+namespace
+{
+	const wchar_t* NameAsUIName(const AbstractTypeClass* pType)
+	{
+		wchar_t buffer[sizeof(pType->Name)] {};
+		if (!pType->Name[0] || !MultiByteToWideChar(CP_ACP, 0, pType->Name, -1,
+			buffer, static_cast<int>(sizeof(buffer) / sizeof(buffer[0]))))
+			return nullptr;
+
+		// Immutable interned strings retain stable addresses across INI reloads,
+		// object destruction and copies. No raw pointer is persisted by our hooks.
+		static std::set<std::wstring> names;
+		return names.emplace(buffer).first->c_str();
+	}
+}
+
+// Vanilla 1.001: Name and UINameLabel have already been read.
+// This path is reached only when UINameLabel is empty.
+DEFINE_HOOK(0x410B69, AbstractTypeClass_LoadFromINI_NameFallback, 0x7)
+{
+	GET(AbstractTypeClass*, pType, EBX);
+	if (const auto pName = NameAsUIName(pType))
+	{
+		pType->UIName = pName;
+		return 0x410B70;
+	}
+	return 0; // retain the native empty-string behavior
+}
+
+// The deserialization/no-init constructor likewise resolves the saved label.
+// Reconstruct the fallback from the saved Name rather than a saved pointer.
+DEFINE_HOOK(0x4109A9, AbstractTypeClass_NoInit_NameFallback, 0x7)
+{
+	GET(AbstractTypeClass*, pType, ESI);
+	if (const auto pName = NameAsUIName(pType))
+	{
+		pType->UIName = pName;
+		return 0x4109B0;
+	}
+	return 0;
 }

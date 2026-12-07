@@ -84,6 +84,7 @@ void SWTypeExt::Serialize(T& Stm)
 		.Process(this->SuperWeaponSidebar_Significance)
 		.Process(this->SidebarPal)
 		.Process(this->SidebarPCX)
+		.Process(this->Icon)
 		.Process(this->UseWeeds)
 		.Process(this->UseWeeds_Amount)
 		.Process(this->UseWeeds_StorageTimer)
@@ -292,6 +293,8 @@ void SWTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 
 	this->SidebarPal.LoadFromINI(pINI, pSection, "SidebarPalette");
 	this->SidebarPCX.Read(pINI, pSection, "SidebarPCX");
+	if (pINI->Exists(pSection, "Icon"))
+		this->Icon.Read(pINI, pSection, "Icon");
 
 	this->UseWeeds.Read(exINI, pSection, "UseWeeds");
 	this->UseWeeds_Amount.Read(exINI, pSection, "UseWeeds.Amount");

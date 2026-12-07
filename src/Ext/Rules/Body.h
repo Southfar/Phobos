@@ -2,6 +2,7 @@
 
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
+#include <Utilities/CameoLayers.h>
 
 class AnimTypeClass;
 class MouseCursor;
@@ -58,6 +59,9 @@ public:
 		Nullable<WarheadTypeClass*> VeinholeWarhead;
 
 		PhobosFixedString<32u> MissingCameo;
+		Valueable<Point2D> IconTextOffset;
+		PhobosFixedString<0x100> IconFont;
+		CameoLayers::Config CameoComposition;
 
 		TranslucencyLevel PlacementGrid_Translucency;
 		Nullable<TranslucencyLevel> PlacementGrid_TranslucencyWithPreview;
@@ -567,6 +571,8 @@ public:
 			, JumpjetRotateOnCrash { true }
 			, VeinholeWarhead {}
 			, MissingCameo { GameStrings::XXICON_SHP }
+			, IconTextOffset { { 0, 38 } }
+			, IconFont {}
 
 			, PlacementGrid_Translucency { 0 }
 			, PlacementGrid_TranslucencyWithPreview { }
