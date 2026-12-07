@@ -147,7 +147,9 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 
 	// read $Inherits entry only once per section
 	const auto it = INIInheritance::Inherits.find(sectionCRC);
-	char* inherits;
+	// Own the mutable token buffer for the entire recursive lookup. The old
+	// first-read path retained a pointer to a dead stack buffer and freed it.
+	std::string inherits;
 	if (it == INIInheritance::Inherits.end())
 	{
 		char stringBuffer[0x100];
@@ -164,14 +166,14 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 		// use the saved $Inherits entry
 		if (it->second.empty())
 			return finalize(defaultValue);
-		// strdup because strtok edits the string
-		inherits = _strdup(it->second.c_str());
+		// Copy because strtok edits the string and recursion can rehash the cache.
+		inherits = it->second;
 	}
 
 	// for each section in csv, search for entry
 	char* state = NULL;
-	char* split = strtok_s(inherits, ",", &state);
-	do
+	char* split = strtok_s(inherits.data(), ",", &state);
+	while (split)
 	{
 		const int splitsCRC = CRCEngine()(split, strlen(split));
 
@@ -181,8 +183,6 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 			break;
 		split = strtok_s(NULL, ",", &state);
 	}
-	while (split);
-	free(inherits);
 
 	return resultLen != 0 ? (buffer[0] ? resultLen : 0) : finalize(defaultValue);
 }

@@ -3684,3 +3684,31 @@ ENDIF
 Bare keys and +key mean key=1; -key means key=0. Commas separate statements only outside parentheses and quoted strings. Quoted whole values are unquoted; semicolons in literal values and empty assignments are not supported by this iteration. List mutation, nested IF, ELSE, inline THEN bodies, compound predicates, and arbitrary conditional attributes are not implemented. Unsupported guarded assignments are skipped and logged, never applied unconditionally. The first runtime consumer is Scatters; it evaluates the current rank (1 rookie, 2 veteran, 3 elite) or current Health (absolute or percentage of type Strength) when the native ability query executes. = is equality within IF and assignment elsewhere. !=, <, <=, >, >= are also accepted in predicates. Matching rules are evaluated in ordinal order; the last matching rule supersedes base and native SCATTER grants. Existing unconditional Scatters behavior otherwise remains unchanged. Global or forced scatter is not overridden. Scoped conditional keys are serialized; use a fresh game. Health is not a root alias for Strength yet.
 
 Control syntax and a limited table of common attribute names are case-insensitive; universal case-insensitive native section, attribute and type-ID lookup is not implemented. Preserve original spelling for other names. The new grammar hooks native Read_Line at 0x65D5C0 and expands only the INI loader's calls; executable ABI, Ares interoperability, build and in-game behavior require verification. Test fixture: tests/extended-ini.cpp.
+
+
+### Experimental rules-level infantry sequences (Southfar iteration 20)
+
+Native art sequences are read first. Individual animation definitions can then be supplied directly on an InfantryType in rulesmd.ini, including through the existing $Inherits mechanism:
+
+```ini
+[InfantryTemplate]
+Ready=0,1,1
+Guard=0,1,1
+Walk=8,6,6
+FireUp=56,6,6
+
+[OTTO]
+$Inherits=InfantryTemplate
+Strength=100
+
+[HANS]
+$Inherits=InfantryTemplate
+Strength=120
+Walk=104,8,8
+```
+
+Alternatively, use an optional rules-level Sequence=Name reference to a section in the same INI. Precedence per animation or sound key is native art, named rules section, then direct/inherited InfantryType keys. A missing key preserves the preceding layer. A malformed rules definition is logged and does not overwrite the preceding layer. All 42 native animation names retain their original order and tuple syntax: start frame, count, facing multiplier, optional compass direction. Count zero disables the sequence. The optional direction defaults to no prescribed facing when a rules tuple is supplied without it. The engine still renders eight facings (or one with zero multiplier).
+
+Sequence sound keys (e.g. WalkSounds) support up to two frame,sound pairs, or none to clear. They replace rather than append to preceding sound definitions. The native art-level FireUp, FireProne, SecondaryFire and SecondaryProne scalar firing-frame tags remain in artmd.ini; identically named rules keys specify sequence tuples, not firing-frame indices.
+
+If the file opts into ExtendedINI, protect comma-valued assignments as usual: (Walk=8,6,6). No new savegame fields or frame renderer are introduced. The inheritance lookup now uses an owned mutable string instead of the former dangling stack buffer/free path. Build and in-game verification remain required.
