@@ -3,6 +3,7 @@
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
 #include <Utilities/CameoLayers.h>
+#include <Utilities/ExtendedINI.h>
 
 #include <New/Type/AttachEffectTypeClass.h>
 #include <New/Type/ShieldTypeClass.h>
@@ -93,6 +94,28 @@ public:
 	PhobosFixedString<0x100> AltCameoRaster;
 	Valueable<bool> NoManualMove;
 	Valueable<bool> Scatters;
+	struct ConditionalScatterEntry
+	{
+		int Ordinal = 0;
+		int Field = 0;
+		int Op = 0;
+		int Threshold = 0;
+		int Percent = 0;
+		int Enabled = 0;
+		bool Load(PhobosStreamReader& s, bool)
+		{
+			return s.Process(Ordinal).Process(Field).Process(Op).Process(Threshold).Process(Percent).Process(Enabled).Success();
+		}
+		bool Save(PhobosStreamWriter& s) const
+		{
+			return s.Process(Ordinal).Process(Field).Process(Op).Process(Threshold).Process(Percent).Process(Enabled).Success();
+		}
+		bool Matches(int rank, int hp, int maxHP) const
+		{
+			return ExtendedINI::Predicate{Field, Op, Threshold, Percent != 0}.Matches(rank, hp, maxHP);
+		}
+	};
+	std::vector<ConditionalScatterEntry> ConditionalScatters;
 	Nullable<int> InitialStrength;
 	Nullable<bool> ReloadInTransport;
 	Valueable<bool> ForbidParallelAIQueues;

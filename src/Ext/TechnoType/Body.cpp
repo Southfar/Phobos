@@ -816,6 +816,27 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->MultiMindControl_ReleaseVictim.Read(exINI, pSection, "MultiMindControl.ReleaseVictim");
 	this->NoManualMove.Read(exINI, pSection, "NoManualMove");
 	this->Scatters.Read(exINI, pSection, "Scatters");
+	// Native INI merge replaces matching ordinals; later ordinals win.
+	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	{
+		const auto key = pINI->GetKeyName(pSection, i);
+		if (!key || !ExtendedINI::Starts(key, "Conditional.Scatters.")) continue;
+		std::string_view suffix(key);
+		suffix.remove_prefix(sizeof("Conditional.Scatters.") - 1);
+		int ordinal = 0;
+		if (!LevelINI::Number(suffix, ordinal) || !suffix.empty()) continue;
+		int v[5] {};
+		if (!exINI.Read<int, 5>(pSection, key, v) ||
+			v[0] < 0 || v[0] > 1 || v[1] < 0 || v[1] > 5 || v[2] < 0 ||
+			v[3] < 0 || v[3] > 1 || v[4] < 0 || v[4] > 1) continue;
+		ConditionalScatterEntry entry{ordinal, v[0], v[1], v[2], v[3], v[4]};
+		auto it = std::find_if(ConditionalScatters.begin(), ConditionalScatters.end(),
+			[ordinal](const auto& e) { return e.Ordinal == ordinal; });
+		if (it == ConditionalScatters.end()) ConditionalScatters.push_back(entry);
+		else *it = entry;
+	}
+	std::sort(ConditionalScatters.begin(), ConditionalScatters.end(),
+		[](const auto& l, const auto& r) { return l.Ordinal < r.Ordinal; });
 	this->InitialStrength.Read(exINI, pSection, "InitialStrength");
 	if (this->InitialStrength.isset())
 		this->InitialStrength = Math::clamp(this->InitialStrength, 1, pThis->Strength);
@@ -1515,6 +1536,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->AltCameoRaster)
 		.Process(this->NoManualMove)
 		.Process(this->Scatters)
+		.Process(this->ConditionalScatters)
 		.Process(this->InitialStrength)
 		.Process(this->ReloadInTransport)
 		.Process(this->ForbidParallelAIQueues)

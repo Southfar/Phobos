@@ -3660,3 +3660,27 @@ Scatters=yes ; grant the native SCATTER ability at any veterancy rank
 ```
 
 `Crawls` writes the existing native infantry field after its normal rules/art read. It does not create missing animation sequences. `Scatters` is a TechnoType Boolean defaulting to no. It grants the native SCATTER ability, without removing that ability from veteran/elite definitions when false. It does not force scattering or change mission restrictions, global PlayerScatter, pathfinding or projectile detection. Only callers using the native HasAbility function receive the new grant; independent/inlined checks are not addressed by this experimental implementation. New serialized fields require a fresh game. Build, native hook interoperability and runtime behavior require verification.
+
+
+### Experimental extended INI grammar (Southfar iteration 19)
+
+Opt in per input file by placing the following comment **before the first section**. Files without the marker retain their original grammar. In an opted-in file, use parentheses around an entire statement with comma-separated values.
+
+```ini
+; @ExtendedINI
+[OTTO]
+Name = Otto, Strength = 50, Speed = 5
+(Owner = HRE, Germans, Saxons), C4, -Cloakable
+Crawls, +Fearless
+
+IF VeterancyLevel = 2 THEN
+    Scatters
+ENDIF
+IF Health <= 25% THEN
+    -Scatters
+ENDIF
+```
+
+Bare keys and +key mean key=1; -key means key=0. Commas separate statements only outside parentheses and quoted strings. Quoted whole values are unquoted; semicolons in literal values and empty assignments are not supported by this iteration. List mutation, nested IF, ELSE, inline THEN bodies, compound predicates, and arbitrary conditional attributes are not implemented. Unsupported guarded assignments are skipped and logged, never applied unconditionally. The first runtime consumer is Scatters; it evaluates the current rank (1 rookie, 2 veteran, 3 elite) or current Health (absolute or percentage of type Strength) when the native ability query executes. = is equality within IF and assignment elsewhere. !=, <, <=, >, >= are also accepted in predicates. Matching rules are evaluated in ordinal order; the last matching rule supersedes base and native SCATTER grants. Existing unconditional Scatters behavior otherwise remains unchanged. Global or forced scatter is not overridden. Scoped conditional keys are serialized; use a fresh game. Health is not a root alias for Strength yet.
+
+Control syntax and a limited table of common attribute names are case-insensitive; universal case-insensitive native section, attribute and type-ID lookup is not implemented. Preserve original spelling for other names. The new grammar hooks native Read_Line at 0x65D5C0 and expands only the INI loader's calls; executable ABI, Ares interoperability, build and in-game behavior require verification. Test fixture: tests/extended-ini.cpp.

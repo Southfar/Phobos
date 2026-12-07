@@ -1,5 +1,9 @@
 #include <Utilities/TemplateDef.h>
 #include <Utilities/LevelINI.h>
+#include <Utilities/ExtendedINI.h>
+#include <Straws.h>
+#include <intrin.h>
+#include <deque>
 
 #include <CRC.h>
 
@@ -311,6 +315,7 @@ namespace
 	int LevelScope = 1;
 	void NormalizeLevelLine(char* line)
 	{
+		if (ExtendedINI::Starts(LevelINI::Trim(line), "Conditional.Scatters.")) return;
 		const auto normalized = LevelINI::Normalize(line, LevelScope);
 		if (normalized.size() < 512)
 			memcpy(line,normalized.c_str(),normalized.size()+1);
@@ -343,3 +348,81 @@ DEFINE_HOOK(0x525E85, INIClass_LevelScope_NewLine, 0x8)
 	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
 	return 0;
 }
+
+
+// Read_Line(Straw&, char*, int, bool&) is shared by the two native INI
+// loading paths. The original byte-reading behavior is preserved for all
+// other callers and for files that do not opt in. A physical line may
+// become several logical lines without bypassing native INI insertion.
+namespace
+{
+	int ReadRawLine(Straw& file, char* buffer, int len, bool& eof)
+	{
+		if (!buffer || len <= 0) return 0;
+		int count = 0;
+		for (;;)
+		{
+			char ch;
+			if (file.Get(&ch, 1) != 1) { eof = true; break; }
+			if (ch == '\n') break;
+			if (ch != '\r' && count + 1 < len) buffer[count++] = ch;
+		}
+		buffer[count] = '\0';
+		return static_cast<int>(strlen(buffer));
+	}
+
+	__declspec(noinline) int __cdecl ReadExtendedINILine(Straw& file, char* buffer, int len, bool& eof)
+	{
+		const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+		if (caller < 0x525A60 || caller >= 0x526420 || !buffer || len <= 0)
+			return ReadRawLine(file, buffer, len, eof);
+
+		static Straw* active = nullptr;
+		static ExtendedINI::State state;
+		static std::deque<std::string> pending;
+		static bool physicalEOF = false;
+		if (active != &file)
+		{
+			active = &file;
+			state = {};
+			pending.clear();
+			physicalEOF = false;
+		}
+		if (pending.empty())
+		{
+			if (physicalEOF)
+			{
+				eof = true;
+				buffer[0] = '\0';
+				active = nullptr;
+				return 0;
+			}
+			const int count = ReadRawLine(file, buffer, len, eof);
+			if (eof && (!state.Enabled || !count))
+			{
+				if (state.InIf) Debug::Log("[ExtendedINI] Unterminated IF at EOF\n");
+				active = nullptr;
+				return count;
+			}
+			physicalEOF = eof;
+			std::string error;
+			auto lines = state.Expand(std::string_view(buffer, count), error);
+			if (!error.empty()) Debug::Log("[ExtendedINI] %s: %s\n", error.c_str(), buffer);
+			if (!state.Enabled) return count;
+			for (auto& line : lines) pending.push_back(std::move(line));
+			if (pending.empty()) pending.emplace_back("; extended INI directive");
+		}
+		auto line = std::move(pending.front());
+		pending.pop_front();
+		if (line.size() >= static_cast<size_t>(len))
+		{
+			Debug::Log("[ExtendedINI] Expanded statement exceeds native line limit\n");
+			line = "; overlong extended INI statement";
+		}
+		if (line.size() >= static_cast<size_t>(len)) line.clear();
+		memcpy(buffer, line.c_str(), line.size() + 1);
+		eof = false;
+		return static_cast<int>(line.size());
+	}
+}
+DEFINE_FUNCTION_JUMP(LJMP, 0x65D5C0, ReadExtendedINILine);

@@ -22,9 +22,23 @@ static bool __fastcall TechnoClass_HasAbility_Scatters(TechnoClass* pThis, void*
 {
 	if (ability == Ability::Scatter)
 	{
-		if (auto const ext = TechnoTypeExt::TryFetch(pThis->GetTechnoType()))
-			if (ext->Scatters.Get())
-				return true;
+		const auto type = pThis->GetTechnoType();
+		if (auto const ext = TechnoTypeExt::TryFetch(type))
+		{
+			const int rank = pThis->Veterancy.IsElite() ? 3 :
+				pThis->Veterancy.IsVeteran() ? 2 : 1;
+			bool matched = false;
+			bool result = ext->Scatters.Get();
+			for (const auto& entry : ext->ConditionalScatters)
+			{
+				if (entry.Matches(rank, pThis->Health, type->Strength))
+				{
+					matched = true;
+					result = entry.Enabled != 0;
+				}
+			}
+			if (matched || result) return result;
+		}
 	}
 
 	const auto index = static_cast<int>(ability);
