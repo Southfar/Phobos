@@ -12,6 +12,8 @@
 #include <New/Type/InsigniaTypeClass.h>
 #include <New/Type/SelectBoxTypeClass.h>
 
+namespace CursorDefinitions { void Load(CCINIClass* ini); }
+
 std::unique_ptr<RulesExt::ExtData> RulesExt::Data = nullptr;
 
 void RulesExt::Allocate(RulesClass* pThis)
@@ -31,6 +33,7 @@ void RulesExt::LoadFromINIFile(RulesClass* pThis, CCINIClass* pINI)
 
 void RulesExt::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 {
+	CursorDefinitions::Load(pINI);
 	DigitalDisplayTypeClass::LoadFromINIList(pINI);
 	SelectBoxTypeClass::LoadFromINIList(pINI);
 	RadTypeClass::LoadFromINIList(pINI);

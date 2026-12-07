@@ -3712,3 +3712,48 @@ Alternatively, use an optional rules-level Sequence=Name reference to a section 
 Sequence sound keys (e.g. WalkSounds) support up to two frame,sound pairs, or none to clear. They replace rather than append to preceding sound definitions. The native art-level FireUp, FireProne, SecondaryFire and SecondaryProne scalar firing-frame tags remain in artmd.ini; identically named rules keys specify sequence tuples, not firing-frame indices.
 
 If the file opts into ExtendedINI, protect comma-valued assignments as usual: (Walk=8,6,6). No new savegame fields or frame renderer are introduced. The inheritance lookup now uses an owned mutable string instead of the former dangling stack buffer/free path. Build and in-game verification remain required.
+
+
+### Experimental named cursors (Southfar iteration 21)
+
+There is still one native software cursor; named sections describe its presentation in different native cursor states. These definitions are global rules, not new simulation objects.
+
+```ini
+[Cursors]
+0=DefaultCursor
+1=AttackCursor
+2=MoveCursor
+3=SmallAttackCursor
+
+[DefaultCursor]
+Native=Default
+Image=arrow.cur
+
+[AttackCursor]
+Native=Attack
+Image=attack.shp
+StartFrame=0
+FrameCount=8
+FrameRate=4
+Hotspot=Center,Middle
+MinimapCursor=SmallAttackCursor
+
+[MoveCursor]
+Native=Move
+Image=walk.png
+CellSize=32,32
+StartFrame=0
+FrameCount=4
+FrameRate=4
+Scale=150%
+
+[SmallAttackCursor]
+Image=attacksmall.png
+Hotspot=0,0
+```
+
+Native accepts any of the 86 YRpp MouseCursorType names or an index 0–85. The list keys enumerate named sections; they do not select native indices. An unbound section can serve as a named MinimapCursor. The native cursor action is not modified. Duplicate native bindings are resolved by later list entries. Unspecified states and missing/invalid resources retain their native cursor. Art/Ares cursor descriptors are not imported; the new registry overrides native descriptors only. Ares custom action cursors are not deliberately redirected.
+
+Image supports native raw or zero-run SHP/SHA (mouse palette indices), PNG/BMP/JPG/JPEG/PCX through the existing raster decoder, loose Windows CUR/ICO and ANI via Windows. Image=none is a transparent cursor, not a disabled input action. StartFrame defaults to 0 for external images; for mouse.sha it defaults to the original native start. FrameCount defaults to 1 for external images, or the original count for mouse.sha. CellSize divides raster images into row-major frames. ANI uses explicitly configured FrameCount and FrameRate (Windows animation steps, uniform native cadence); native ANI per-step delays, GIF, full RGBA rendering, partial opacity, additional palettes, per-unit bindings and cursor embodiment are not implemented. CUR/ANI hotspots are used when available, otherwise external images default to center; explicit Hotspot=x,y or symbolic Left/Center/Right,Top/Middle/Bottom overrides. Scale uses nearest-neighbor integer percent scaling, 1–400%; source and final cursor dimensions are capped at 192 pixels per axis. All externally decoded RGB pixels are quantized to MOUSEPAL.PAL, with binary transparency at alpha 128. This retains native cursor background save/erase and threading rather than creating a second OS cursor. MinimapCursor shares the main state's cadence; without it the native minimap descriptor is retained. With ExtendedINI opt-in, use (Hotspot=Center,Middle) and (CellSize=32,32).
+
+The implementation installs an experimental forwarding wrapper on the native WWMouseClass cursor-image virtual method (original entry 0x7B8A00), reserving internal synthetic frame indices only for bound states. It does not install if the mouse instance is unavailable at global rules loading. Published frame buffers remain allocated for the session so the native mouse thread cannot reference freed memory. No new savegame fields. Build, actual hook/ABI, Ares interoperability, resource decoding and in-game visual behavior require verification.
