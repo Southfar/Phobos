@@ -315,7 +315,7 @@ namespace
 	int LevelScope = 1;
 	void NormalizeLevelLine(char* line)
 	{
-		if (ExtendedINI::Starts(LevelINI::Trim(line), "Conditional.Scatters.")) return;
+		if (ExtendedINI::Starts(LevelINI::Trim(line), "Conditional.")) return;
 		const auto normalized = LevelINI::Normalize(line, LevelScope);
 		if (normalized.size() < 512)
 			memcpy(line,normalized.c_str(),normalized.size()+1);
@@ -400,7 +400,7 @@ namespace
 			const int count = ReadRawLine(file, buffer, len, eof);
 			if (eof && (!state.Enabled || !count))
 			{
-				if (state.InIf) Debug::Log("[ExtendedINI] Unterminated IF at EOF\n");
+				if (state.RejectedLegacyDepth) Debug::Log("[ExtendedINI] Obsolete IF block ended at EOF\n");
 				active = nullptr;
 				return count;
 			}

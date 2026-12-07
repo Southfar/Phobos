@@ -837,6 +837,28 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	}
 	std::sort(ConditionalScatters.begin(), ConditionalScatters.end(),
 		[](const auto& l, const auto& r) { return l.Ordinal < r.Ordinal; });
+	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	{
+		const auto key = pINI->GetKeyName(pSection, i);
+		if (!key || !ExtendedINI::Starts(key, "Conditional.Strength.")) continue;
+		std::string_view suffix(key);
+		suffix.remove_prefix(sizeof("Conditional.Strength.") - 1);
+		int ordinal = 0;
+		if (!LevelINI::Number(suffix, ordinal) || !suffix.empty()) continue;
+		int v[6] {};
+		if (!exINI.Read<int, 6>(pSection, key, v) ||
+			v[0] < 0 || v[0] > 1 || v[1] < 0 || v[1] > 5 || v[2] < 0 ||
+			v[3] < 0 || v[3] > 1 || (v[0] == 0 && (v[3] || v[2] < 1)) ||
+			(v[3] && v[2] > 100) || v[4] <= 0 || v[5] < 0 || v[5] > 1 ||
+			(v[5] && v[4] > 100)) continue;
+		ConditionalStrengthEntry entry{ordinal, v[0], v[1], v[2], v[3], v[4], v[5]};
+		auto it = std::find_if(ConditionalStrength.begin(), ConditionalStrength.end(),
+			[ordinal](const auto& e) { return e.Ordinal == ordinal; });
+		if (it == ConditionalStrength.end()) ConditionalStrength.push_back(entry);
+		else *it = entry;
+	}
+	std::sort(ConditionalStrength.begin(), ConditionalStrength.end(),
+		[](const auto& l, const auto& r) { return l.Ordinal < r.Ordinal; });
 	this->InitialStrength.Read(exINI, pSection, "InitialStrength");
 	if (this->InitialStrength.isset())
 		this->InitialStrength = Math::clamp(this->InitialStrength, 1, pThis->Strength);
@@ -1537,6 +1559,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->NoManualMove)
 		.Process(this->Scatters)
 		.Process(this->ConditionalScatters)
+		.Process(this->ConditionalStrength)
 		.Process(this->InitialStrength)
 		.Process(this->ReloadInTransport)
 		.Process(this->ForbidParallelAIQueues)

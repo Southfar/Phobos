@@ -30,6 +30,8 @@ public:
 	}
 
 	TechnoTypeExt* TypeExtData;
+	TechnoTypeExt* LastConditionalStrengthType = nullptr;
+	int LastConditionalStrengthRule = -1;
 	std::unique_ptr<ShieldClass> Shield;
 	std::vector<std::unique_ptr<LaserTrailClass>> LaserTrails;
 	std::vector<std::unique_ptr<AttachEffectClass>> AttachedEffects;

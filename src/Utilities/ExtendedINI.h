@@ -90,6 +90,21 @@ namespace ExtendedINI
 		result = p;
 		return true;
 	}
+	// Conditional Strength is a current-HP assignment, not a type maximum.
+	inline bool ParseStrengthValue(std::string_view value, int& amount, bool& percent)
+	{
+		value = Trim(value);
+		if (!LevelINI::Number(value, amount) || amount <= 0) return false;
+		value = Trim(value);
+		percent = value == "%";
+		return percent ? amount <= 100 : value.empty();
+	}
+	inline int ResolveStrengthValue(int amount, bool percent, int maxHP)
+	{
+		if (maxHP <= 0 || amount <= 0) return 0;
+		const long long hp = percent ? 1LL * maxHP * amount / 100 : amount;
+		return hp < 1 ? 1 : hp > maxHP ? maxHP : static_cast<int>(hp);
+	}
 	struct Statement
 	{
 		std::string Key;
@@ -171,9 +186,7 @@ namespace ExtendedINI
 	{
 		bool Enabled = false;
 		bool InSection = false;
-		bool InIf = false;
-		bool ValidIf = false;
-		int Nested = 0;
+		int RejectedLegacyDepth = 0;
 		int QuestionIndent = -1;
 		int RejectedIndent = -1;
 		bool ValidQuestion = false;
@@ -192,10 +205,9 @@ namespace ExtendedINI
 			}
 			if (!line.empty() && line.front() == '[')
 			{
-				if (InIf) error = "unterminated IF before section boundary";
+				if (RejectedLegacyDepth) error = "obsolete IF block ended at section boundary";
 				InSection = true;
-				InIf = ValidIf = false;
-				Nested = Ordinal = 0;
+				RejectedLegacyDepth = Ordinal = 0;
 				QuestionIndent = RejectedIndent = -1;
 				ValidQuestion = false;
 				return { std::string(raw) };
@@ -215,6 +227,21 @@ namespace ExtendedINI
 				RejectedIndent = -1;
 			const bool legacyStart = Starts(control, "IF") && control.size() > 2 &&
 				std::isspace(static_cast<unsigned char>(control[2]));
+			// Reject obsolete IF blocks wholesale, including unindented bodies.
+			// This is error recovery, not a second supported conditional grammar.
+			if (legacyStart)
+			{
+				++RejectedLegacyDepth;
+				error = "IF/THEN is obsolete; use ? and indentation";
+				return {};
+			}
+			if (Equal(control, "ENDIF"))
+			{
+				if (RejectedLegacyDepth) --RejectedLegacyDepth;
+				else error = "obsolete ENDIF without IF";
+				return {};
+			}
+			if (RejectedLegacyDepth) return {};
 			if (!control.empty() && control.front() == '?')
 			{
 				if (QuestionIndent >= 0)
@@ -224,45 +251,11 @@ namespace ExtendedINI
 					return {};
 				}
 				QuestionIndent = indent;
-				ValidQuestion = !InIf && ParsePredicate(Trim(control.substr(1)), Guard);
-				if (!ValidQuestion) error = InIf ? "mixed nested predicates are not implemented" :
-					"unsupported or invalid ? predicate";
+				ValidQuestion = ParsePredicate(Trim(control.substr(1)), Guard);
+				if (!ValidQuestion) error = "unsupported or invalid ? predicate";
 				return {};
 			}
-			if (QuestionIndent >= 0)
-			{
-				if (!ValidQuestion || RejectedIndent >= 0) return {};
-				if (legacyStart || Equal(control, "ENDIF"))
-				{
-					ValidQuestion = false;
-					error = "legacy IF inside a ? block is not supported";
-					return {};
-				}
-			}
-			if (Equal(control, "ENDIF"))
-			{
-				if (Nested > 0) --Nested;
-				else if (!InIf) error = "ENDIF without IF";
-				else InIf = ValidIf = false;
-				return {};
-			}
-			if (legacyStart)
-			{
-				if (InIf)
-				{
-					++Nested;
-					error = "nested IF is not implemented";
-					return {};
-				}
-				InIf = true;
-				auto pred = Trim(control.substr(2));
-				ValidIf = pred.size() >= 5 && Equal(pred.substr(pred.size()-4), "THEN") &&
-					std::isspace(static_cast<unsigned char>(pred[pred.size()-5])) &&
-					ParsePredicate(Trim(pred.substr(0, pred.size()-4)), Guard);
-				if (!ValidIf) error = "unsupported or invalid IF predicate";
-				return {};
-			}
-			if (InIf && (!ValidIf || Nested > 0)) return {};
+			if (QuestionIndent >= 0 && (!ValidQuestion || RejectedIndent >= 0)) return {};
 			std::vector<Statement> stmts;
 			if (!ParseStatements(line, stmts))
 			{
@@ -272,12 +265,27 @@ namespace ExtendedINI
 			std::vector<std::string> result;
 			for (const auto& s : stmts)
 			{
-				if (!InIf && QuestionIndent < 0) { result.push_back(s.Key + "=" + s.Value); continue; }
+				if (QuestionIndent < 0) { result.push_back(s.Key + "=" + s.Value); continue; }
 				// Until more attributes have instance-level resolvers, reject them
 				// rather than accidentally alter the shared TechnoType.
+				if (Equal(s.Key, "Strength"))
+				{
+					int amount = 0;
+					bool percent = false;
+					if (!ParseStrengthValue(s.Value, amount, percent))
+					{
+						error = "invalid conditional Strength (positive integer or 1..100%)";
+						continue;
+					}
+					result.push_back("Conditional.Strength." + std::to_string(Ordinal++) + "=" +
+						std::to_string(Guard.Field) + "," + std::to_string(Guard.Op) + "," +
+						std::to_string(Guard.Value) + "," + std::to_string(Guard.Percent) + "," +
+						std::to_string(amount) + "," + std::to_string(percent));
+					continue;
+				}
 				if (!Equal(s.Key, "Scatters"))
 				{
-					error = "conditional blocks currently support Scatters only";
+					error = "conditional blocks currently support Scatters and Strength only";
 					continue;
 				}
 				bool value;

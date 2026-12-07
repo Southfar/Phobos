@@ -116,6 +116,31 @@ public:
 		}
 	};
 	std::vector<ConditionalScatterEntry> ConditionalScatters;
+	struct ConditionalStrengthEntry
+	{
+		int Ordinal = 0;
+		int Field = 0;
+		int Op = 0;
+		int Threshold = 0;
+		int Percent = 0;
+		int Amount = 0;
+		int AmountPercent = 0;
+		bool Load(PhobosStreamReader& s, bool)
+		{
+			return s.Process(Ordinal).Process(Field).Process(Op).Process(Threshold).Process(Percent)
+				.Process(Amount).Process(AmountPercent).Success();
+		}
+		bool Save(PhobosStreamWriter& s) const
+		{
+			return s.Process(Ordinal).Process(Field).Process(Op).Process(Threshold).Process(Percent)
+				.Process(Amount).Process(AmountPercent).Success();
+		}
+		bool Matches(int rank, int hp, int maxHP) const
+		{
+			return ExtendedINI::Predicate{Field, Op, Threshold, Percent != 0}.Matches(rank, hp, maxHP);
+		}
+	};
+	std::vector<ConditionalStrengthEntry> ConditionalStrength;
 	Nullable<int> InitialStrength;
 	Nullable<bool> ReloadInTransport;
 	Valueable<bool> ForbidParallelAIQueues;

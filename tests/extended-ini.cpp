@@ -19,16 +19,14 @@ int main()
 		lines[1] == "C4=1" && lines[2] == "Cloakable=0");
 	lines = expand("Name = \"Otto, King\", Scatters");
 	assert(lines.size() == 2 && lines[0] == "Name=Otto, King");
-	expand("if veterancylevel = 2 then");
-	lines = expand("Scatters");
+	expand("? veterancylevel = 2");
+	lines = expand("    Scatters");
 	assert(lines.size() == 1 && lines[0] == "Conditional.Scatters.0=0,0,2,0,1");
-	lines = expand("Speed = 8");
+	lines = expand("    Speed = 8");
 	assert(lines.empty() && !error.empty());
-	expand("ENDIF");
-	lines = expand("IF Health <= 25% THEN");
-	lines = expand("-Scatters");
+	expand("? Health <= 25%");
+	lines = expand("    -Scatters");
 	assert(lines.size() == 1 && lines[0] == "Conditional.Scatters.1=1,3,25,1,0");
-	expand("ENDIF");
 	// New notation: indentation, sibling conditions, comments, and dedent.
 	lines = expand("? VeterancyLevel = 2 ; comment");
 	assert(lines.empty() && error.empty());
@@ -63,13 +61,27 @@ int main()
 	lines = expand("        Scatters");
 	assert(lines.size() == 1 && lines[0] == "Conditional.Scatters.0=1,0,20,1,1");
 	assert(expand("    Speed=4")[0] == "Speed=4");
-	// Mixing the two block styles is not supported, but legacy syntax remains valid.
+	// Obsolete control lines reject their entire body, even if unindented.
 	expand("IF Health <= 25% THEN");
-	expand("    ? VeterancyLevel = 2");
 	assert(!error.empty());
+	assert(expand("Strength = 10").empty());
+	expand("    ? VeterancyLevel = 2");
 	assert(expand("        Scatters").empty());
 	expand("ENDIF");
 	assert(expand("Scatters")[0] == "Scatters=1");
+	expand("? VeterancyLevel = 2");
+	lines = expand("    Strength = 50%");
+	assert(lines.size() == 1 && lines[0] == "Conditional.Strength.1=0,0,2,0,50,1");
+	lines = expand("    Strength = 75");
+	assert(lines.size() == 1 && lines[0] == "Conditional.Strength.2=0,0,2,0,75,0");
+	assert(expand("    Strength = 0").empty() && !error.empty());
+	assert(expand("    Strength = 101%").empty() && !error.empty());
+	assert(expand("    Strength = -3").empty() && !error.empty());
+	assert(expand("Strength = 200")[0] == "Strength=200");
+	assert(ResolveStrengthValue(50,true,200) == 100);
+	assert(ResolveStrengthValue(1,true,3) == 1);
+	assert(ResolveStrengthValue(500,false,200) == 200);
+	assert(ResolveStrengthValue(75,false,200) == 75);
 	Predicate p;
 	assert(ParsePredicate("VeterancyLevel = 2", p));
 	assert(p.Matches(2,50,100) && !p.Matches(3,50,100));
