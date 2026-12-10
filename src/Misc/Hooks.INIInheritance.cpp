@@ -377,7 +377,9 @@ namespace
 		return static_cast<int>(strlen(buffer));
 	}
 
-	__declspec(noinline) int __cdecl ReadExtendedINILine(Straw& file, char* buffer, int len, bool& eof)
+	// Native Read_Line at 0x65D5C0 is __fastcall (MSVC symbol ?Read_Line@@YIHAAVStraw@@PADHAA_N@Z).
+	// Straw and buffer arrive in ECX/EDX; a cdecl replacement misreads the stack.
+	__declspec(noinline) int __fastcall ReadExtendedINILine(Straw& file, char* buffer, int len, bool& eof)
 	{
 		const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
 		if (caller < 0x525A60 || caller >= 0x526420 || !buffer || len <= 0)
