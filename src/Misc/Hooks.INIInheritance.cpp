@@ -263,7 +263,13 @@ DEFINE_HOOK(0x5276D0, INIClass_ReadInt_Overwrite, 0x5)
 
 DEFINE_HOOK(0x5295F0, INIClass_ReadBool_Overwrite, 0x5)
 {
-	const bool value = INIInheritance::ReadTemplate<bool>(R);
+	// Retire the vestigial TechnoType ART Remapable attribute. Keep the
+	// native field/layout and its initialization for executable compatibility.
+	GET(CCINIClass*, ini, ECX);
+	GET_STACK(const char*, entry, 0x8);
+	const bool retired = ini == &CCINIClass::INI_Art && entry &&
+		LevelINI::Equal(entry, "Remapable");
+	const bool value = retired ? false : INIInheritance::ReadTemplate<bool>(R);
 	R->EAX(value);
 	return 0x5297A3;
 }

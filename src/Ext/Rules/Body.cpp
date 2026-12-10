@@ -115,7 +115,10 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->VeinholeWarhead.Read<true>(exINI, GameStrings::CombatDamage, "VeinholeWarhead");
 	this->MissingCameo.Read(pINI, GameStrings::AudioVisual, "MissingCameo");
 	this->IconTextOffset.Read(exINI, GameStrings::AudioVisual, "IconTextOffset");
+	this->IconTextOffset.Read(exINI, GameStrings::AudioVisual, "Icon/Text/Offset");
 	this->IconFont.Read(pINI, GameStrings::AudioVisual, "IconFont");
+	if (exINI.ReadString(GameStrings::AudioVisual, "Icon/Text/Font/Resource"))
+		this->IconFont.Read(pINI, GameStrings::AudioVisual, "Icon/Text/Font/Resource");
 	this->CameoComposition.Read(pINI, GameStrings::AudioVisual);
 	Debug::Log("[IconFont global] font=%s offset=%d,%d\n", *this->IconFont.data() ? this->IconFont.data() : "none", this->IconTextOffset.Get().X, this->IconTextOffset.Get().Y);
 

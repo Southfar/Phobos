@@ -903,8 +903,12 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->VoiceCreated.Read(exINI, pSection, "VoiceCreated");
 
 	this->CameoPriority.Read(exINI, pSection, "CameoPriority");
+	// Use the existing offset and font storage; no save layout change.
 	this->IconTextOffset.Read(exINI, pSection, "IconTextOffset");
+	this->IconTextOffset.Read(exINI, pSection, "Icon/Text/Offset");
 	this->IconFont.Read(pINI, pSection, "IconFont");
+	if (exINI.ReadString(pSection, "Icon/Text/Font/Resource"))
+		this->IconFont.Read(pINI, pSection, "Icon/Text/Font/Resource");
 	if (pINI->Exists(pSection, "Icon"))
 		this->Icon.Read(pINI, pSection, "Icon");
 	if (pINI->Exists(pSection, "Icon/Resource"))

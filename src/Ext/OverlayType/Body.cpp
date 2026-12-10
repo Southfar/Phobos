@@ -26,6 +26,7 @@ void OverlayTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	//INI_EX exINI(pINI);
 
 	auto pArtSection = pThis->ImageFile;
+	ReadImageFlat(pINI, pThis->ID, pArtSection, pThis->DrawFlat);
 	INI_EX exArtINI(&CCINIClass::INI_Art);
 
 	this->ZAdjust.Read(exArtINI, pArtSection, "ZAdjust");

@@ -25,6 +25,11 @@ int main()
 	assert(ExtendedINI::CanonicalKey("image/resource") == "Image/Resource");
 	assert(ExtendedINI::CanonicalKey("hva/resource") == "HVA/Resource");
 	assert(ExtendedINI::CanonicalKey("icon/resource") == "Icon/Resource");
+	assert(ExtendedINI::CanonicalKey("icon/text/font/resource") == "Icon/Text/Font/Resource");
+	assert(ExtendedINI::CanonicalKey("ICON/TEXT/OFFSET") == "Icon/Text/Offset");
+	assert(ExtendedINI::CanonicalKey("image/flat") == "Image/Flat");
+	assert(ExtendedINI::CanonicalKey("drawflat") == "DrawFlat");
+	assert(ExtendedINI::CanonicalKey("flat") == "Flat");
 	int level = 0;
 	bool explicitResource = false;
 	assert(LevelINI::IconKey("VeterancyLevel2/Icon/Resource", level, &explicitResource)

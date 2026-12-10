@@ -27,6 +27,7 @@ void BulletTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	auto pThis = this->OwnerObject();
 	const char* pSection = pThis->ID;
 	INI_EX exINI(pINI);
+	ReadImageFlat(pINI, pSection, pThis->ImageFile, pThis->Flat);
 
 	this->Armor.Read(exINI, pSection, "Armor");
 	this->Interceptable.Read(exINI, pSection, "Interceptable");

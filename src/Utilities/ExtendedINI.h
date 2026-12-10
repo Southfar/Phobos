@@ -24,7 +24,8 @@ namespace ExtendedINI
 			"PrimaryFireFLH", "SecondaryFireFLH", "C4", "Cloakable", "Crawls",
 			"Crusher", "Crushable", "Fearless", "Scatters", "SelfHealing",
 			"Explodes", "DefaultToGuardArea", "RadarInvisible", "Sensors",
-			"VeteranAbilities", "EliteAbilities", "VeterancyLevel", "Icon", "Icon/Resource",
+			"VeteranAbilities", "EliteAbilities", "VeterancyLevel", "Icon", "Icon/Resource", "IconFont", "IconTextOffset",
+			"Icon/Text/Font/Resource", "Icon/Text/Offset", "Image/Flat", "Flat", "DrawFlat",
 			"Image", "Image/Resource", "HVA/Resource", "Prerequisite", "RequiredHouses", "ForbiddenHouses",
 			"Primary", "Secondary", "Damage", "Warhead", "Projectile", "ROF",
 			"$Inherits"

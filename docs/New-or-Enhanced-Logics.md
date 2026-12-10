@@ -3796,3 +3796,25 @@ VeterancyLevel2/Icon/Resource=Graphics/Icons/BodyVeteran.png
 ```
 
 Icon/Resource is the preferred spelling for the existing Icon file nomination; Icon remains a compatibility alias. The same spelling is accepted for existing veterancy-qualified icons. When both spellings occur in one INI layer for the same rank, the explicit resource spelling wins independently of enumeration order. Existing renderer, supported formats, filename resolution, fallback behavior, rank selection, storage limits and serialization of icon values are unchanged. This does not add a new icon renderer or expand icon path support. Existing overlay properties are unaffected. Native build and game testing remain outstanding.
+
+
+### Icon text resources and unified flatness (Southfar iteration 24d)
+
+```ini
+[AudioVisual]
+Icon/Text/Font/Resource=resources/graphics/fonts/icon.fnt
+Icon/Text/Offset=0,3
+
+[MYUNIT]
+Icon/Text/Font/Resource=resources/graphics/fonts/unit.fnt
+Icon/Text/Offset=1,2
+
+[MYOVERLAY]
+Image/Flat=yes
+```
+
+The first two keys replace IconFont and IconTextOffset. Both local and global readers accept the old names, then read the new names when supplied; a valid new value supersedes its old counterpart. Existing storage, rendering, local/global fallback and save layout are retained. Font paths normalize forward slashes, and qualified paths must exist as loose files before native lookup. The existing bitmap font decoder, cache and maximum stored filename length are unchanged. No rank-specific icon text properties are introduced.
+
+Image/Flat writes the existing native Flat field for BuildingType, BulletType and AnimType, and DrawFlat for OverlayType. Native Flat and DrawFlat remain accepted in their original classes and INIs, with their native defaults. The canonical ART value can override the native value; the canonical rules value overrides the ART value where the class is read from rules. AnimType is still loaded from ART, so use Image/Flat in its native ART section in this increment. The new name does not add a new renderer: the overlay's native vertical offset and depth gradient remain coupled, and wall, bridge, ore and veins exceptions remain. The building's Flat field is assigned but has no established active renderer use.
+
+Remapable is retired: the existing INI boolean hook ignores its ART value and returns false. The native storage slot and executable layout are retained. House recolouring remains native, by palette indices. No external mod INI files have been edited; the engine repository contains no tracked mod INIs. Native compilation and in-game testing are still outstanding.

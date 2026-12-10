@@ -6,6 +6,7 @@
 #include <Ext/TechnoType/Body.h>
 #include <Drawing.h>
 #include <Utilities/BitmapFont.h>
+#include <Utilities/ResourcePath.h>
 #include <Utilities/RasterImage.h>
 #include <Utilities/CameoLayers.h>
 #include <array>
@@ -160,6 +161,15 @@ namespace
 		if (!_stricmp(name, "default") || !std::strcmp(name, "6") ||
 			!std::strcmp(name, "8") || !std::strcmp(name, "9"))
 			name = "GAME.FNT";
+		const auto normalized = ResourcePath::Normalize(name);
+		name = normalized.c_str();
+		// Explicit directories denote loose files; never substitute a same-name MIX entry.
+		if (ResourcePath::IsQualified(normalized))
+		{
+			const auto attributes = GetFileAttributesA(name);
+			if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+				return nullptr;
+		}
 		static std::map<std::string, BitmapFont::Font> cache;
 		static std::set<std::string> failed;
 		if (const auto it = cache.find(name); it != cache.end())

@@ -35,6 +35,7 @@
 #include <vector>
 #include <string>
 #include <ranges>
+#include <cstring>
 #include "Parser.h"
 
 #include <Phobos.h>
@@ -183,3 +184,29 @@ public:
 		return false;
 	}
 };
+
+// 24d: read the canonical graphical attribute into the existing native field.
+// Preserve the native class-specific legacy read and default if unspecified.
+// An explicit rules value supersedes the ART value, including false.
+inline void ReadImageFlat(CCINIClass* rules, const char* id, const char* artID, bool& field)
+{
+	bool value = field;
+	auto art = &CCINIClass::INI_Art;
+	if (artID && *artID)
+	{
+		INI_EX artReader(art);
+		if (artReader.ReadBool(artID, "Image/Flat", &value)) field = value;
+	}
+	if (rules && rules != art && id && *id)
+	{
+		INI_EX rulesReader(rules);
+		value = field;
+		if (rulesReader.ReadBool(id, "Image/Flat", &value)) field = value;
+	}
+	else if (rules == art && id && *id && (!artID || std::strcmp(id, artID)))
+	{
+		INI_EX artReader(art);
+		value = field;
+		if (artReader.ReadBool(id, "Image/Flat", &value)) field = value;
+	}
+}
