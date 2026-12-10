@@ -35,6 +35,10 @@ public:
 		return static_cast<TechnoTypeClass*>(this->GetAttachedObject());
 	}
 
+	std::string ExplicitImageResource;
+	std::string ExplicitHVAResource;
+	bool ResourceLegacyVoxel = false;
+
 	Valueable<bool> HealthBar_Hide;
 	Valueable<bool> HealthBar_HidePips;
 	Valueable<bool> HealthBar_Permanent;

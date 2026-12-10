@@ -1508,6 +1508,9 @@ template <typename T>
 void TechnoTypeExt::Serialize(T& Stm)
 {
 	Stm
+		.Process(this->ExplicitImageResource)
+		.Process(this->ExplicitHVAResource)
+		.Process(this->ResourceLegacyVoxel)
 		.Process(this->HealthBar_Hide)
 		.Process(this->HealthBar_HidePips)
 		.Process(this->HealthBar_Permanent)

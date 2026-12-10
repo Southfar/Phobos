@@ -25,7 +25,7 @@ namespace ExtendedINI
 			"Crusher", "Crushable", "Fearless", "Scatters", "SelfHealing",
 			"Explodes", "DefaultToGuardArea", "RadarInvisible", "Sensors",
 			"VeteranAbilities", "EliteAbilities", "VeterancyLevel", "Icon",
-			"Image", "Prerequisite", "RequiredHouses", "ForbiddenHouses",
+			"Image", "Image/Resource", "HVA/Resource", "Prerequisite", "RequiredHouses", "ForbiddenHouses",
 			"Primary", "Secondary", "Damage", "Warhead", "Projectile", "ROF",
 			"$Inherits"
 		};

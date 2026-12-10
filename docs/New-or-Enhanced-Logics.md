@@ -3770,3 +3770,19 @@ Strength = 200
 ```
 
 The indented Strength assigns current HP once when the last matching Strength rule becomes the winning rule, including on the first eligible update. Absolute positive integer values or 1..100% of the native type maximum are accepted; values are clamped to 1..native maximum. Base Strength remains the shared type maximum, unchanged. This is a testable transition-triggered assignment, not a reversible maximum-HP modifier: the unit can take damage normally, leaving a condition does not restore HP, and re-entering a condition can apply it again. No damage/kill/repair event is fired by the direct assignment. Dead or limbo objects are not processed. Last winning rule and type are serialized, as are the type rules; use a fresh game. Conditions use the existing rank convention (1/2/3) and pre-assignment current HP. Avoid mutually toggling health-based rules; nested/compound predicates and arbitrary attributes are still unsupported. This experiment uses the early Techno AI hook; native compilation and in-game verification remain required.
+
+
+### Experimental explicit body image resources (Southfar iteration 24b)
+
+```ini
+[MYVEHICLE] ; rulesmd.ini
+Image/Resource=Graphics/Vehicles/Body.vxl
+HVA/Resource=Graphics/Shared/Static.hva
+
+[MYINFANTRY]
+Image/Resource=Graphics/Infantry/Body.shp
+```
+
+For this increment, UnitType and AircraftType accept SHP/VXL; InfantryType accepts SHP. Building, animation, projectile and other object types are not yet covered. Image/Resource determines the internal Voxel flag by extension (case-insensitive). No Voxel= stipulation is needed for a valid explicit resource. The old rules Image= and ART section remain for art metadata, and auxiliary turret/barrel graphics retain native naming. HVA/Resource is ignored for SHP; for VXL it independently names the HVA. If omitted, the VXL's path with .hva substituted is used. Bare names use native CCFile lookup; qualified paths must refer to existing loose files. Paths are normalized to Windows separators and are limited to MAX_PATH minus one byte. Resource keys work in normal INI and in ExtendedINI root statements, including ordinary inheritance. The engine does a basic file header/size check and requires matching HVA and VXL section counts, not a full resource validation. Resource specifications are serialized; old saves are not compatible with the changed extension layout. Fresh-game testing is required.
+
+The native TechnoType ReadINI Speed hook reads the tags before the later native format branch. Existing mobile type image-swap hooks then load the explicit body. SHP uses the native FileSystem loader. VXL invokes the native Fetch_Voxel_Image routine with an RAII-scoped substitution of only its first two CCFile constructor arguments, retaining native auxiliary loading, per-model HVA scaling, dimensions and cache invalidation. No shared runtime HVA object is introduced. The redirection only installs if the exact 3019-byte YR 1.001 function at 0x5F8110 matches the SHA-256 recorded by gibbo101/ra2-decomp and contains ten direct calls to the CCFile constructor; otherwise explicit VXL is rejected and the native path is retained. Other calls continue to use their original names. This is an experimental later image replacement, not a complete refactoring of initial art loading, and may load the legacy resource once before replacement. Ares compatibility, runtime patch eligibility, SHP cache behavior, native file handling, save/load order, missing/invalid resources and native renderer behavior must be tested. Neither a successful native compilation nor a game test has been established.
