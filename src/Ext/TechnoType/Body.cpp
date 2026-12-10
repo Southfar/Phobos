@@ -907,17 +907,25 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->IconFont.Read(pINI, pSection, "IconFont");
 	if (pINI->Exists(pSection, "Icon"))
 		this->Icon.Read(pINI, pSection, "Icon");
-	// Qualified keys have been normalized before native INI indexing.
-	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	if (pINI->Exists(pSection, "Icon/Resource"))
+		this->Icon.Read(pINI, pSection, "Icon/Resource");
+	// Preserve old keys; the explicit resource spelling wins within each
+	// INI layer and level, independent of entry enumeration order.
+	for (int pass = 0; pass < 2; ++pass)
 	{
-		const auto key = pINI->GetKeyName(pSection, i);
-		int level = 0;
-		if (!key || !LevelINI::IconKey(key,level)) continue;
-		char value[256] {};
-		if (!pINI->ReadString(pSection,key,"",value)) continue;
-		auto it = std::find_if(this->LevelIcons.begin(),this->LevelIcons.end(),[level](const LevelIconEntry& e){ return e.Level == level; });
-		if (it == this->LevelIcons.end()) this->LevelIcons.push_back({level,value});
-		else it->Image = value;
+		for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+		{
+			const auto key = pINI->GetKeyName(pSection, i);
+			int level = 0;
+			bool explicitResource = false;
+			if (!key || !LevelINI::IconKey(key,level,&explicitResource) ||
+				explicitResource != (pass == 1)) continue;
+			char value[256] {};
+			if (!pINI->ReadString(pSection,key,"",value)) continue;
+			auto it = std::find_if(this->LevelIcons.begin(),this->LevelIcons.end(),[level](const LevelIconEntry& e){ return e.Level == level; });
+			if (it == this->LevelIcons.end()) this->LevelIcons.push_back({level,value});
+			else it->Image = value;
+		}
 	}
 	this->CameoComposition.Read(pINI, pSection);
 

@@ -24,4 +24,15 @@ int main()
 	assert(Classify("folder.vxl/Bob") == Format::Invalid);
 	assert(ExtendedINI::CanonicalKey("image/resource") == "Image/Resource");
 	assert(ExtendedINI::CanonicalKey("hva/resource") == "HVA/Resource");
+	assert(ExtendedINI::CanonicalKey("icon/resource") == "Icon/Resource");
+	int level = 0;
+	bool explicitResource = false;
+	assert(LevelINI::IconKey("VeterancyLevel2/Icon/Resource", level, &explicitResource)
+		&& level == 2 && explicitResource);
+	assert(LevelINI::IconKey("VeterancyLevel3/Icon", level, &explicitResource)
+		&& level == 3 && !explicitResource);
+	assert(!LevelINI::IconKey("VeterancyLevel2/Icon/Opacity", level));
+	assert(!LevelINI::IconKey("VeterancyLevel1/Icon/Resource", level));
+	assert(LevelINI::Canonical(1, "Icon/Resource") == "Icon/Resource");
+	assert(LevelINI::Canonical(2, "Icon/Resource") == "VeterancyLevel2/Icon/Resource");
 }

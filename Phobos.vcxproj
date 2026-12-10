@@ -449,5 +449,6 @@
     <ClInclude Include="src\Utilities\Swizzle.h" />
     <ClInclude Include="src\Utilities\Template.h" />
     <ClInclude Include="src\Utilities\TemplateDef.h" />
+    <ClInclude Include="src\Utilities\ResourcePath.h" />
   </ItemGroup>
 </Project>

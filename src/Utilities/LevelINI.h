@@ -42,11 +42,14 @@ namespace LevelINI
 		if (level == 1) return std::string(Trim(property));
 		return std::string(Qualifier) + std::to_string(level) + "/" + std::string(Trim(property));
 	}
-	inline bool IconKey(std::string_view key, int& level)
+	inline bool IconKey(std::string_view key, int& level, bool* explicitResource = nullptr)
 	{
 		if (key.size() <= Qualifier.size() || !Equal(key.substr(0,Qualifier.size()), Qualifier)) return false;
 		key.remove_prefix(Qualifier.size());
-		return Number(key,level) && level >= 2 && Equal(Trim(key),"/Icon");
+		if (!Number(key,level) || level < 2) return false;
+		const bool resource = Equal(Trim(key),"/Icon/Resource");
+		if (explicitResource) *explicitResource = resource;
+		return resource || Equal(Trim(key),"/Icon");
 	}
 	// Scope is section-local. Explicit qualification is independent of scope.
 	// Other scoped keys are normalized as well, but not interpreted as root
