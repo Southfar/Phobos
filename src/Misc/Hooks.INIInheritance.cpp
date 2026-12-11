@@ -1,4 +1,9 @@
 #include <Utilities/TemplateDef.h>
+#include <Utilities/LevelINI.h>
+#include <Utilities/ExtendedINI.h>
+#include <Straws.h>
+#include <intrin.h>
+#include <deque>
 
 #include <CRC.h>
 
@@ -142,7 +147,9 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 
 	// read $Inherits entry only once per section
 	const auto it = INIInheritance::Inherits.find(sectionCRC);
-	char* inherits;
+	// Own the mutable token buffer for the entire recursive lookup. The old
+	// first-read path retained a pointer to a dead stack buffer and freed it.
+	std::string inherits;
 	if (it == INIInheritance::Inherits.end())
 	{
 		char stringBuffer[0x100];
@@ -159,14 +166,14 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 		// use the saved $Inherits entry
 		if (it->second.empty())
 			return finalize(defaultValue);
-		// strdup because strtok edits the string
-		inherits = _strdup(it->second.c_str());
+		// Copy because strtok edits the string and recursion can rehash the cache.
+		inherits = it->second;
 	}
 
 	// for each section in csv, search for entry
 	char* state = NULL;
-	char* split = strtok_s(inherits, ",", &state);
-	do
+	char* split = strtok_s(inherits.data(), ",", &state);
+	while (split)
 	{
 		const int splitsCRC = CRCEngine()(split, strlen(split));
 
@@ -176,8 +183,6 @@ int INIInheritance::ReadString(CCINIClass* ini, int sectionCRC, int entryCRC, co
 			break;
 		split = strtok_s(NULL, ",", &state);
 	}
-	while (split);
-	free(inherits);
 
 	return resultLen != 0 ? (buffer[0] ? resultLen : 0) : finalize(defaultValue);
 }
@@ -258,7 +263,13 @@ DEFINE_HOOK(0x5276D0, INIClass_ReadInt_Overwrite, 0x5)
 
 DEFINE_HOOK(0x5295F0, INIClass_ReadBool_Overwrite, 0x5)
 {
-	const bool value = INIInheritance::ReadTemplate<bool>(R);
+	// Retire the vestigial TechnoType ART Remapable attribute. Keep the
+	// native field/layout and its initialization for executable compatibility.
+	GET(CCINIClass*, ini, ECX);
+	GET_STACK(const char*, entry, 0x8);
+	const bool retired = ini == &CCINIClass::INI_Art && entry &&
+		LevelINI::Equal(entry, "Remapable");
+	const bool value = retired ? false : INIInheritance::ReadTemplate<bool>(R);
 	R->EAX(value);
 	return 0x5297A3;
 }
@@ -301,3 +312,125 @@ int __fastcall IsometricTileTypeClass_ReadINI_TilesInSet_Wrapper(INIClass* pThis
 }
 
 DEFINE_FUNCTION_JUMP(CALL, 0x545FD4, IsometricTileTypeClass_ReadINI_TilesInSet_Wrapper);
+
+// Both native INI input paths read a 512-byte line into [ESP+78h].
+// Normalize before splitting '='. The merge path and new-section path
+// use different loops; both reset their scope for each section.
+namespace
+{
+	int LevelScope = 1;
+	void NormalizeLevelLine(char* line)
+	{
+		if (ExtendedINI::Starts(LevelINI::Trim(line), "Conditional.")) return;
+		const auto normalized = LevelINI::Normalize(line, LevelScope);
+		if (normalized.size() < 512)
+			memcpy(line,normalized.c_str(),normalized.size()+1);
+		else
+		{
+			// Never allow an overlong scoped line to leak into root attributes.
+			line[0] = ';';
+			line[1] = '\0';
+		}
+	}
+}
+DEFINE_HOOK(0x525BFA, INIClass_LevelScope_MergeSection, 0xC)
+{
+	LevelScope = 1;
+	return 0;
+}
+DEFINE_HOOK(0x525C73, INIClass_LevelScope_MergeLine, 0x6)
+{
+	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
+	return 0;
+}
+// Reset before section creation, outside Ares's 0x525E44..0x525E4A hook.
+DEFINE_HOOK(0x525DC1, INIClass_LevelScope_NewSection, 0x5)
+{
+	LevelScope = 1;
+	return 0;
+}
+DEFINE_HOOK(0x525E85, INIClass_LevelScope_NewLine, 0x8)
+{
+	NormalizeLevelLine(reinterpret_cast<char*>(R->ESP() + 0x78));
+	return 0;
+}
+
+
+// Read_Line(Straw&, char*, int, bool&) is shared by the two native INI
+// loading paths. The original byte-reading behavior is preserved for all
+// other callers and for files that do not opt in. A physical line may
+// become several logical lines without bypassing native INI insertion.
+namespace
+{
+	int ReadRawLine(Straw& file, char* buffer, int len, bool& eof)
+	{
+		if (!buffer || len <= 0) return 0;
+		int count = 0;
+		for (;;)
+		{
+			char ch;
+			if (file.Get(&ch, 1) != 1) { eof = true; break; }
+			if (ch == '\n') break;
+			if (ch != '\r' && count + 1 < len) buffer[count++] = ch;
+		}
+		buffer[count] = '\0';
+		return static_cast<int>(strlen(buffer));
+	}
+
+	// Native Read_Line at 0x65D5C0 is __fastcall (MSVC symbol ?Read_Line@@YIHAAVStraw@@PADHAA_N@Z).
+	// Straw and buffer arrive in ECX/EDX; a cdecl replacement misreads the stack.
+	__declspec(noinline) int __fastcall ReadExtendedINILine(Straw& file, char* buffer, int len, bool& eof)
+	{
+		const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+		if (caller < 0x525A60 || caller >= 0x526420 || !buffer || len <= 0)
+			return ReadRawLine(file, buffer, len, eof);
+
+		static Straw* active = nullptr;
+		static ExtendedINI::State state;
+		static std::deque<std::string> pending;
+		static bool physicalEOF = false;
+		if (active != &file)
+		{
+			active = &file;
+			state = {};
+			pending.clear();
+			physicalEOF = false;
+		}
+		if (pending.empty())
+		{
+			if (physicalEOF)
+			{
+				eof = true;
+				buffer[0] = '\0';
+				active = nullptr;
+				return 0;
+			}
+			const int count = ReadRawLine(file, buffer, len, eof);
+			if (eof && (!state.Enabled || !count))
+			{
+				if (state.RejectedLegacyDepth) Debug::Log("[ExtendedINI] Obsolete IF block ended at EOF\n");
+				active = nullptr;
+				return count;
+			}
+			physicalEOF = eof;
+			std::string error;
+			auto lines = state.Expand(std::string_view(buffer, count), error);
+			if (!error.empty()) Debug::Log("[ExtendedINI] %s: %s\n", error.c_str(), buffer);
+			if (!state.Enabled) return count;
+			for (auto& line : lines) pending.push_back(std::move(line));
+			if (pending.empty()) pending.emplace_back("; extended INI directive");
+		}
+		auto line = std::move(pending.front());
+		pending.pop_front();
+		if (line.size() >= static_cast<size_t>(len))
+		{
+			Debug::Log("[ExtendedINI] Expanded statement exceeds native line limit\n");
+			line = "; overlong extended INI statement";
+		}
+		if (line.size() >= static_cast<size_t>(len)) line.clear();
+		memcpy(buffer, line.c_str(), line.size() + 1);
+		eof = false;
+		return static_cast<int>(line.size());
+	}
+}
+DEFINE_FUNCTION_JUMP(LJMP, 0x65D5C0, ReadExtendedINILine);

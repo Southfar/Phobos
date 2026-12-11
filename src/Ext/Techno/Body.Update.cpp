@@ -1,6 +1,8 @@
 // methods used in TechnoClass_AI hooks or anything similar
 #include <Ext/Rules/Body.h>
 #include <Ext/Anim/Body.h>
+#include <Ext/Building/Body.h>
+#include <Ext/TechnoType/Body.h>
 #include <Ext/Bullet/Body.h>
 #include <Ext/Foot/Body.h>
 #include <Ext/House/Body.h>
@@ -14,6 +16,44 @@
 // It's not recommended to do anything more here it could have a better place for performance consideration
 void TechnoExt::OnEarlyUpdate()
 {
+	// Select a rule against a snapshot before changing HP. Only a transition
+	// to a different winning rule applies its assignment, never every frame.
+	// Type Strength is shared; do not change it or revive dead objects.
+	const auto pThis = this->OwnerObject();
+	const auto pTypeExt = this->TypeExtData;
+	if (this->LastConditionalStrengthType != pTypeExt)
+	{
+		this->LastConditionalStrengthType = pTypeExt;
+		this->LastConditionalStrengthRule = -1;
+	}
+	if (pTypeExt && !pTypeExt->ConditionalStrength.empty() &&
+		pThis->IsAlive && !pThis->InLimbo && pThis->Health > 0)
+	{
+		const int maxHP = pTypeExt->OwnerObject()->Strength;
+		const int rank = pThis->Veterancy.IsElite() ? 3 : pThis->Veterancy.IsVeteran() ? 2 : 1;
+		const TechnoTypeExt::ConditionalStrengthEntry* winner = nullptr;
+		for (const auto& rule : pTypeExt->ConditionalStrength)
+			if (rule.Matches(rank, pThis->Health, maxHP)) winner = &rule;
+		const int ordinal = winner ? winner->Ordinal : -1;
+		if (ordinal != this->LastConditionalStrengthRule)
+		{
+			this->LastConditionalStrengthRule = ordinal;
+			if (winner && maxHP > 0)
+			{
+				const int hp = ExtendedINI::ResolveStrengthValue(winner->Amount, winner->AmountPercent != 0, maxHP);
+				if (hp != pThis->Health)
+				{
+					const bool wasDamaged = pThis->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow;
+					pThis->Health = hp;
+					pThis->EstimatedHealth = hp;
+					pThis->Mark(MarkType::Change);
+					if (auto const building = abstract_cast<BuildingClass*, true>(pThis))
+						if ((pThis->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow) != wasDamaged)
+							building->ToggleDamagedAnims(!wasDamaged);
+				}
+			}
+		}
+	}
 	this->UpdateShield();
 	this->UpdateAttachEffects();
 	this->EatPassengers();

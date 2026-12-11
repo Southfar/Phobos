@@ -3649,3 +3649,186 @@ CanTargetVeterancy=all      ; List of Affected Veterancy Enumeration (none|rooki
 ```{note}
 `CanTarget` explicitly requires either `all` or `empty` to be listed for the weapon to be able to fire at cells containing no TechnoTypes.
 ```
+
+
+### Experimental rules-level crawling and scattering (Southfar iteration 18)
+
+```ini
+[E1] ; InfantryType
+Crawls=yes ; rules value overrides art; omission retains the existing art/default value
+Scatters=yes ; grant the native SCATTER ability at any veterancy rank
+```
+
+`Crawls` writes the existing native infantry field after its normal rules/art read. It does not create missing animation sequences. `Scatters` is a TechnoType Boolean defaulting to no. It grants the native SCATTER ability, without removing that ability from veteran/elite definitions when false. It does not force scattering or change mission restrictions, global PlayerScatter, pathfinding or projectile detection. Only callers using the native HasAbility function receive the new grant; independent/inlined checks are not addressed by this experimental implementation. New serialized fields require a fresh game. Build, native hook interoperability and runtime behavior require verification.
+
+
+### Experimental extended INI grammar (Southfar iteration 19)
+
+Opt in per input file by placing the following comment **before the first section**. Files without the marker retain their original grammar. In an opted-in file, use parentheses around an entire statement with comma-separated values.
+
+```ini
+; @ExtendedINI
+[OTTO]
+Name = Otto, Strength = 50, Speed = 5
+(Owner = HRE, Germans, Saxons), C4, -Cloakable
+Crawls, +Fearless
+
+? VeterancyLevel = 2
+    Scatters
+? Strength <= 25%
+    -Scatters
+```
+
+Bare keys and +key mean key=1; -key means key=0. Commas separate statements only outside parentheses and quoted strings. Quoted whole values are unquoted; semicolons in literal values and empty assignments are not supported by this iteration. Iteration 22 introduces `?` predicate headers with indented bodies. A noncomment line at the same or lesser indentation closes the block; blank lines and comments do not. A section boundary always closes the block. Tabs advance to four-column stops. Iteration 23 removes IF/THEN/ENDIF as a supported notation; obsolete blocks are rejected and skipped to ENDIF or the next section. List mutation, nested conditions, ELSE, inline bodies, compound predicates, and arbitrary conditional attributes are not implemented. Unsupported guarded assignments are skipped and logged, never applied unconditionally. The runtime consumers are Scatters and experimental current-HP Strength. Scatters evaluates the current rank (1 rookie, 2 veteran, 3 elite) or current Health/Strength (absolute or percentage of type Strength) when the native ability query executes. Strength is a predicate alias for Health only; `? Strength = 20%` checks current health against 20% of the type maximum. = is equality within a predicate and assignment elsewhere. !=, <, <=, >, >= are also accepted in predicates. Matching rules are evaluated in ordinal order; the last matching rule supersedes base and native SCATTER grants. Existing unconditional Scatters behavior otherwise remains unchanged. Global or forced scatter is not overridden. Scoped conditional keys are serialized; use a fresh game. Health is not a root alias for Strength yet.
+
+Control syntax and a limited table of common attribute names are case-insensitive; universal case-insensitive native section, attribute and type-ID lookup is not implemented. Preserve original spelling for other names. The new grammar hooks native Read_Line at 0x65D5C0 and expands only the INI loader's calls; executable ABI, Ares interoperability, build and in-game behavior require verification. Test fixture: tests/extended-ini.cpp.
+
+
+### Experimental rules-level infantry sequences (Southfar iteration 20)
+
+Native art sequences are read first. Individual animation definitions can then be supplied directly on an InfantryType in rulesmd.ini, including through the existing $Inherits mechanism:
+
+```ini
+[InfantryTemplate]
+Ready=0,1,1
+Guard=0,1,1
+Walk=8,6,6
+FireUp=56,6,6
+
+[OTTO]
+$Inherits=InfantryTemplate
+Strength=100
+
+[HANS]
+$Inherits=InfantryTemplate
+Strength=120
+Walk=104,8,8
+```
+
+Alternatively, use an optional rules-level Sequence=Name reference to a section in the same INI. Precedence per animation or sound key is native art, named rules section, then direct/inherited InfantryType keys. A missing key preserves the preceding layer. A malformed rules definition is logged and does not overwrite the preceding layer. All 42 native animation names retain their original order and tuple syntax: start frame, count, facing multiplier, optional compass direction. Count zero disables the sequence. The optional direction defaults to no prescribed facing when a rules tuple is supplied without it. The engine still renders eight facings (or one with zero multiplier).
+
+Sequence sound keys (e.g. WalkSounds) support up to two frame,sound pairs, or none to clear. They replace rather than append to preceding sound definitions. The native art-level FireUp, FireProne, SecondaryFire and SecondaryProne scalar firing-frame tags remain in artmd.ini; identically named rules keys specify sequence tuples, not firing-frame indices.
+
+If the file opts into ExtendedINI, protect comma-valued assignments as usual: (Walk=8,6,6). No new savegame fields or frame renderer are introduced. The inheritance lookup now uses an owned mutable string instead of the former dangling stack buffer/free path. Build and in-game verification remain required.
+
+
+### Experimental named cursors (Southfar iteration 21)
+
+There is still one native software cursor; named sections describe its presentation in different native cursor states. These definitions are global rules, not new simulation objects.
+
+```ini
+[Cursors]
+0=DefaultCursor
+1=AttackCursor
+2=MoveCursor
+3=SmallAttackCursor
+
+[DefaultCursor]
+Native=Default
+Image=arrow.cur
+
+[AttackCursor]
+Native=Attack
+Image=attack.shp
+StartFrame=0
+FrameCount=8
+FrameRate=4
+Hotspot=Center,Middle
+MinimapCursor=SmallAttackCursor
+
+[MoveCursor]
+Native=Move
+Image=walk.png
+CellSize=32,32
+StartFrame=0
+FrameCount=4
+FrameRate=4
+Scale=150%
+
+[SmallAttackCursor]
+Image=attacksmall.png
+Hotspot=0,0
+```
+
+Native accepts any of the 86 YRpp MouseCursorType names or an index 0–85. The list keys enumerate named sections; they do not select native indices. An unbound section can serve as a named MinimapCursor. The native cursor action is not modified. Duplicate native bindings are resolved by later list entries. Unspecified states and missing/invalid resources retain their native cursor. Art/Ares cursor descriptors are not imported; the new registry overrides native descriptors only. Ares custom action cursors are not deliberately redirected.
+
+Image supports native raw or zero-run SHP/SHA (mouse palette indices), PNG/BMP/JPG/JPEG/PCX through the existing raster decoder, loose Windows CUR/ICO and ANI via Windows. Image=none is a transparent cursor, not a disabled input action. StartFrame defaults to 0 for external images; for mouse.sha it defaults to the original native start. FrameCount defaults to 1 for external images, or the original count for mouse.sha. CellSize divides raster images into row-major frames. ANI uses explicitly configured FrameCount and FrameRate (Windows animation steps, uniform native cadence); native ANI per-step delays, GIF, full RGBA rendering, partial opacity, additional palettes, per-unit bindings and cursor embodiment are not implemented. CUR/ANI hotspots are used when available, otherwise external images default to center; explicit Hotspot=x,y or symbolic Left/Center/Right,Top/Middle/Bottom overrides. Scale uses nearest-neighbor integer percent scaling, 1–400%; source and final cursor dimensions are capped at 192 pixels per axis. All externally decoded RGB pixels are quantized to MOUSEPAL.PAL, with binary transparency at alpha 128. This retains native cursor background save/erase and threading rather than creating a second OS cursor. MinimapCursor shares the main state's cadence; without it the native minimap descriptor is retained. With ExtendedINI opt-in, use (Hotspot=Center,Middle) and (CellSize=32,32).
+
+The implementation installs an experimental forwarding wrapper on the native WWMouseClass cursor-image virtual method (original entry 0x7B8A00), reserving internal synthetic frame indices only for bound states. It does not install if the mouse instance is unavailable at global rules loading. Published frame buffers remain allocated for the session so the native mouse thread cannot reference freed memory. No new savegame fields. Build, actual hook/ABI, Ares interoperability, resource decoding and in-game visual behavior require verification.
+
+
+### Conditional current Strength (Southfar iteration 23)
+
+```ini
+; @ExtendedINI
+[OTTO]
+Strength = 200
+? VeterancyLevel = 2
+    Strength = 50%
+? VeterancyLevel = 3
+    Strength = 100%
+```
+
+The indented Strength assigns current HP once when the last matching Strength rule becomes the winning rule, including on the first eligible update. Absolute positive integer values or 1..100% of the native type maximum are accepted; values are clamped to 1..native maximum. Base Strength remains the shared type maximum, unchanged. This is a testable transition-triggered assignment, not a reversible maximum-HP modifier: the unit can take damage normally, leaving a condition does not restore HP, and re-entering a condition can apply it again. No damage/kill/repair event is fired by the direct assignment. Dead or limbo objects are not processed. Last winning rule and type are serialized, as are the type rules; use a fresh game. Conditions use the existing rank convention (1/2/3) and pre-assignment current HP. Avoid mutually toggling health-based rules; nested/compound predicates and arbitrary attributes are still unsupported. This experiment uses the early Techno AI hook; native compilation and in-game verification remain required.
+
+
+### Experimental explicit body image resources (Southfar iteration 24b)
+
+```ini
+[MYVEHICLE] ; rulesmd.ini
+Image/Resource=Graphics/Vehicles/Body.vxl
+HVA/Resource=Graphics/Shared/Static.hva
+
+[MYINFANTRY]
+Image/Resource=Graphics/Infantry/Body.shp
+```
+
+For this increment, UnitType and AircraftType accept SHP/VXL; InfantryType accepts SHP. Building, animation, projectile and other object types are not yet covered. Image/Resource determines the internal Voxel flag by extension (case-insensitive). No Voxel= stipulation is needed for a valid explicit resource. The old rules Image= and ART section remain for art metadata, and auxiliary turret/barrel graphics retain native naming. HVA/Resource is ignored for SHP; for VXL it independently names the HVA. If omitted, the VXL's path with .hva substituted is used. Bare names use native CCFile lookup; qualified paths must refer to existing loose files. Paths are normalized to Windows separators and are limited to MAX_PATH minus one byte. Resource keys work in normal INI and in ExtendedINI root statements, including ordinary inheritance. The engine does a basic file header/size check and requires matching HVA and VXL section counts, not a full resource validation. Resource specifications are serialized; old saves are not compatible with the changed extension layout. Fresh-game testing is required.
+
+The native TechnoType ReadINI Speed hook reads the tags before the later native format branch. Existing mobile type image-swap hooks then load the explicit body. SHP uses the native FileSystem loader. VXL invokes the native Fetch_Voxel_Image routine with an RAII-scoped substitution of only its first two CCFile constructor arguments, retaining native auxiliary loading, per-model HVA scaling, dimensions and cache invalidation. No shared runtime HVA object is introduced. The redirection only installs if the exact 3019-byte YR 1.001 function at 0x5F8110 matches the SHA-256 recorded by gibbo101/ra2-decomp and contains ten direct calls to the CCFile constructor; otherwise explicit VXL is rejected and the native path is retained. Other calls continue to use their original names. This is an experimental later image replacement, not a complete refactoring of initial art loading, and may load the legacy resource once before replacement. Ares compatibility, runtime patch eligibility, SHP cache behavior, native file handling, save/load order, missing/invalid resources and native renderer behavior must be tested. Neither a successful native compilation nor a game test has been established.
+
+### Explicit icon resource spelling (Southfar iteration 24c)
+
+```ini
+[MYVEHICLE]
+Icon/Resource=Graphics/Icons/Body.png
+VeterancyLevel2/Icon/Resource=Graphics/Icons/BodyVeteran.png
+```
+
+Icon/Resource is the preferred spelling for the existing Icon file nomination; Icon remains a compatibility alias. The same spelling is accepted for existing veterancy-qualified icons. When both spellings occur in one INI layer for the same rank, the explicit resource spelling wins independently of enumeration order. Existing renderer, supported formats, filename resolution, fallback behavior, rank selection, storage limits and serialization of icon values are unchanged. This does not add a new icon renderer or expand icon path support. Existing overlay properties are unaffected. Native build and game testing remain outstanding.
+
+
+### Icon text resources and unified flatness (Southfar iteration 24d)
+
+```ini
+[AudioVisual]
+Icon/Text/Font/Resource=resources/graphics/fonts/icon.fnt
+Icon/Text/Offset=0,3
+
+[MYUNIT]
+Icon/Text/Font/Resource=resources/graphics/fonts/unit.fnt
+Icon/Text/Offset=1,2
+
+[MYOVERLAY]
+Image/Flat=yes
+```
+
+The first two keys replace IconFont and IconTextOffset. Both local and global readers accept the old names, then read the new names when supplied; a valid new value supersedes its old counterpart. Existing storage, rendering, local/global fallback and save layout are retained. Font paths normalize forward slashes, and qualified paths must exist as loose files before native lookup. The existing bitmap font decoder, cache and maximum stored filename length are unchanged. No rank-specific icon text properties are introduced.
+
+Image/Flat writes the existing native Flat field for BuildingType, BulletType and AnimType, and DrawFlat for OverlayType. Native Flat and DrawFlat remain accepted in their original classes and INIs, with their native defaults. The canonical ART value can override the native value; the canonical rules value overrides the ART value where the class is read from rules. AnimType is still loaded from ART, so use Image/Flat in its native ART section in this increment. The new name does not add a new renderer: the overlay's native vertical offset and depth gradient remain coupled, and wall, bridge, ore and veins exceptions remain. The building's Flat field is assigned but has no established active renderer use.
+
+Remapable is retired: the existing INI boolean hook ignores its ART value and returns false. The native storage slot and executable layout are retained. House recolouring remains native, by palette indices. No external mod INI files have been edited; the engine repository contains no tracked mod INIs. Native compilation and in-game testing are still outstanding.
+
+
+### Iteration 24e — ExtendedINI startup regression fix
+
+A user startup log from 24d reports an access violation at 0x6B47E02B. Matching build PDB and exported feature-flag address locate it at Phobos RVA 0xEE02B, ReadRawLine in Hooks.INIInheritance.cpp, while dereferencing the Straw pointer. The native 0x65D5C0 symbol in the matching decompilation manifest is ?Read_Line@@YIHAAVStraw@@PADHAA_N@Z, indicating __fastcall. Correct the replacement ReadExtendedINILine from __cdecl to __fastcall, preserving the native register arguments and stack cleanup. The mismatch originated in Iteration 19; no unrelated resource-loader changes are made. Startup verification remains pending.
+
+
+### Experimental shared frame sequences (Southfar iteration 25a)
+
+Cursors and infantry accept Frames/<state>/Start, Count, Facings (1,2,4,8) and Rate, plus Frames/<state>/Facing/<N,NE,E,SE,S,SW,W,NW>/Start, Count and Rate. Count is animation frames per facing. Undefined starts advance by Count until two defined anchors exist, then extrapolate their signed difference divided by separation in facing indices; fractional offsets truncate toward zero. General Start is the initial anchor. Explicit direction starts supersede extrapolation. Explicit Count=0 disables that direction. Legacy infantry tuples and cursor StartFrame/FrameCount/FrameRate remain supported. Rules named section and direct definitions override resource-associated ART sequences. The generic Move state fills missing native movement sequences (Walk, Crawl, Swim, Hover, Fly); a cursor invokes Move from coordinate changes, not specialized locomotion. All 42 native states and Move, LeftPress/Hold/Release, RightPress/Hold/Release, MouseEnter/Leave/Over are read for both classes.
+
+Mouse input is sampled locally, without issuing orders or changing infantry simulation state. Cursor position supplies its own facing; the native tactical hit resolver is used for infantry. Press/release and enter/leave are one-shots; hold/over are cyclical; press/release events take precedence over hold/over, then cursor Move/Ready. Infantry input reactions are rendered only during noncritical sequences; they do not replace firing/death/deployment. Native simulation animation cadence remains intact; the new infantry Rate governs presentation only and is measured in game frames, while cursor/interaction rates use approximately 16 ms UI ticks. Cursor polling is limited by native UI cadence. No arbitrary facing counts beyond 1/2/4/8 yet. Native infantry renderer call is redirected only if a unique direct call to Shape_Number is found in the reconstructed Draw_It extent. Native fallback remains if a frame is out of range. Infantry frame definitions are serialized; start a fresh game. Other ObjectTypes and exact edge-event input queues are not implemented.
+
+Explicit SHP ART basename sequence association is restored before rules overlays, with scalar firing-frame fallbacks and a defensive native-allocated sequence table. Added diagnostics for SHP pointer nominations; the reported resource aliasing is not yet confirmed fixed. No in-game test claimed. Test fixture tests/frame-sequences.cpp.

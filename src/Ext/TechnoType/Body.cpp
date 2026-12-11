@@ -1,3 +1,5 @@
+#include <Utilities/LevelINI.h>
+#include <Utilities/RasterImage.h>
 #include <JumpjetLocomotionClass.h>
 
 #include <Ext/AircraftType/Body.h>
@@ -287,14 +289,29 @@ int TechnoTypeExt::SelectMultiWeapon(TechnoClass* const pThis, AbstractClass* co
 	return 0;
 }
 
-// Ares 0.A source
+const char* TechnoTypeExt::GetLevelIcon(int level) const
+{
+	for (const auto& entry : this->LevelIcons)
+		if (entry.Level == level)
+			return entry.Image.c_str();
+	return nullptr;
+}
+
+// Preserve the old alternate-cameo eligibility, but separate it from
+// production-rank determination (new icons need no legacy AltCameo).
 bool TechnoTypeExt::CameoIsVeteran(HouseClass* pHouse) const
 {
-	const auto pThis = this->OwnerObject();;
+	const auto pThis = this->OwnerObject();
+	return (pThis->AltCameo || this->AltCameoPCX.Exists()
+		|| RasterImage::IsSupported(this->AltCameoRaster.data())) && this->ProducesVeteran(pHouse);
+}
 
-	if (!pThis->AltCameo && !this->AltCameoPCX.Exists())
+// Ares 0.A source
+bool TechnoTypeExt::ProducesVeteran(HouseClass* pHouse) const
+{
+	if (!pHouse || !pHouse->Type)
 		return false;
-
+	const auto pThis = this->OwnerObject();
 	const auto pCountry = pHouse->Type;
 
 	struct DummyHouseExtHere
@@ -798,6 +815,50 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->ImmuneToCrit.Read(exINI, pSection, "ImmuneToCrit");
 	this->MultiMindControl_ReleaseVictim.Read(exINI, pSection, "MultiMindControl.ReleaseVictim");
 	this->NoManualMove.Read(exINI, pSection, "NoManualMove");
+	this->Scatters.Read(exINI, pSection, "Scatters");
+	// Native INI merge replaces matching ordinals; later ordinals win.
+	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	{
+		const auto key = pINI->GetKeyName(pSection, i);
+		if (!key || !ExtendedINI::Starts(key, "Conditional.Scatters.")) continue;
+		std::string_view suffix(key);
+		suffix.remove_prefix(sizeof("Conditional.Scatters.") - 1);
+		int ordinal = 0;
+		if (!LevelINI::Number(suffix, ordinal) || !suffix.empty()) continue;
+		int v[5] {};
+		if (!exINI.Read<int, 5>(pSection, key, v) ||
+			v[0] < 0 || v[0] > 1 || v[1] < 0 || v[1] > 5 || v[2] < 0 ||
+			v[3] < 0 || v[3] > 1 || v[4] < 0 || v[4] > 1) continue;
+		ConditionalScatterEntry entry{ordinal, v[0], v[1], v[2], v[3], v[4]};
+		auto it = std::find_if(ConditionalScatters.begin(), ConditionalScatters.end(),
+			[ordinal](const auto& e) { return e.Ordinal == ordinal; });
+		if (it == ConditionalScatters.end()) ConditionalScatters.push_back(entry);
+		else *it = entry;
+	}
+	std::sort(ConditionalScatters.begin(), ConditionalScatters.end(),
+		[](const auto& l, const auto& r) { return l.Ordinal < r.Ordinal; });
+	for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+	{
+		const auto key = pINI->GetKeyName(pSection, i);
+		if (!key || !ExtendedINI::Starts(key, "Conditional.Strength.")) continue;
+		std::string_view suffix(key);
+		suffix.remove_prefix(sizeof("Conditional.Strength.") - 1);
+		int ordinal = 0;
+		if (!LevelINI::Number(suffix, ordinal) || !suffix.empty()) continue;
+		int v[6] {};
+		if (!exINI.Read<int, 6>(pSection, key, v) ||
+			v[0] < 0 || v[0] > 1 || v[1] < 0 || v[1] > 5 || v[2] < 0 ||
+			v[3] < 0 || v[3] > 1 || (v[0] == 0 && (v[3] || v[2] < 1)) ||
+			(v[3] && v[2] > 100) || v[4] <= 0 || v[5] < 0 || v[5] > 1 ||
+			(v[5] && v[4] > 100)) continue;
+		ConditionalStrengthEntry entry{ordinal, v[0], v[1], v[2], v[3], v[4], v[5]};
+		auto it = std::find_if(ConditionalStrength.begin(), ConditionalStrength.end(),
+			[ordinal](const auto& e) { return e.Ordinal == ordinal; });
+		if (it == ConditionalStrength.end()) ConditionalStrength.push_back(entry);
+		else *it = entry;
+	}
+	std::sort(ConditionalStrength.begin(), ConditionalStrength.end(),
+		[](const auto& l, const auto& r) { return l.Ordinal < r.Ordinal; });
 	this->InitialStrength.Read(exINI, pSection, "InitialStrength");
 	if (this->InitialStrength.isset())
 		this->InitialStrength = Math::clamp(this->InitialStrength, 1, pThis->Strength);
@@ -842,6 +903,35 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->VoiceCreated.Read(exINI, pSection, "VoiceCreated");
 
 	this->CameoPriority.Read(exINI, pSection, "CameoPriority");
+	// Use the existing offset and font storage; no save layout change.
+	this->IconTextOffset.Read(exINI, pSection, "IconTextOffset");
+	this->IconTextOffset.Read(exINI, pSection, "Icon/Text/Offset");
+	this->IconFont.Read(pINI, pSection, "IconFont");
+	if (exINI.ReadString(pSection, "Icon/Text/Font/Resource"))
+		this->IconFont.Read(pINI, pSection, "Icon/Text/Font/Resource");
+	if (pINI->Exists(pSection, "Icon"))
+		this->Icon.Read(pINI, pSection, "Icon");
+	if (pINI->Exists(pSection, "Icon/Resource"))
+		this->Icon.Read(pINI, pSection, "Icon/Resource");
+	// Preserve old keys; the explicit resource spelling wins within each
+	// INI layer and level, independent of entry enumeration order.
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		for (int i = 0, count = pINI->GetKeyCount(pSection); i < count; ++i)
+		{
+			const auto key = pINI->GetKeyName(pSection, i);
+			int level = 0;
+			bool explicitResource = false;
+			if (!key || !LevelINI::IconKey(key,level,&explicitResource) ||
+				explicitResource != (pass == 1)) continue;
+			char value[256] {};
+			if (!pINI->ReadString(pSection,key,"",value)) continue;
+			auto it = std::find_if(this->LevelIcons.begin(),this->LevelIcons.end(),[level](const LevelIconEntry& e){ return e.Level == level; });
+			if (it == this->LevelIcons.end()) this->LevelIcons.push_back({level,value});
+			else it->Image = value;
+		}
+	}
+	this->CameoComposition.Read(pINI, pSection);
 
 	this->WarpOut.Read(exINI, pSection, "WarpOut");
 	this->WarpIn.Read(exINI, pSection, "WarpIn");
@@ -1312,6 +1402,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->ShadowIndex_Frame.Read(exArtINI, pArtSection, "ShadowIndex.Frame");
 
 	this->AltCameoPCX.Read(pArtINI, pArtSection, "AltCameoPCX");
+	this->CameoRaster.Read(pArtINI, pArtSection, "Cameo");
+	this->AltCameoRaster.Read(pArtINI, pArtSection, "AltCameo");
 
 	this->LaserTrailData.clear();
 	for (size_t i = 0; ; ++i)
@@ -1428,6 +1520,9 @@ template <typename T>
 void TechnoTypeExt::Serialize(T& Stm)
 {
 	Stm
+		.Process(this->ExplicitImageResource)
+		.Process(this->ExplicitHVAResource)
+		.Process(this->ResourceLegacyVoxel)
 		.Process(this->HealthBar_Hide)
 		.Process(this->HealthBar_HidePips)
 		.Process(this->HealthBar_Permanent)
@@ -1468,8 +1563,18 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->ImmuneToCrit)
 		.Process(this->MultiMindControl_ReleaseVictim)
 		.Process(this->CameoPriority)
+		.Process(this->IconTextOffset)
+		.Process(this->IconFont)
+		.Process(this->CameoComposition)
 		.Process(this->AltCameoPCX)
+		.Process(this->Icon)
+		.Process(this->LevelIcons)
+		.Process(this->CameoRaster)
+		.Process(this->AltCameoRaster)
 		.Process(this->NoManualMove)
+		.Process(this->Scatters)
+		.Process(this->ConditionalScatters)
+		.Process(this->ConditionalStrength)
 		.Process(this->InitialStrength)
 		.Process(this->ReloadInTransport)
 		.Process(this->ForbidParallelAIQueues)

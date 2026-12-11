@@ -77,6 +77,8 @@ void AnimTypeExt::LoadFromINIFile(CCINIClass* pINI)
 	const char* pID = this->OwnerObject()->ID;
 
 	INI_EX exINI(pINI);
+	// Native animation definitions are loaded from ART, not the type rules pass.
+	ReadImageFlat(pINI, pID, pID, this->OwnerObject()->Flat);
 
 	this->Palette.LoadFromINI(pINI, pID, "CustomPalette");
 	this->XDrawOffset.Read(exINI, pID, "XDrawOffset");

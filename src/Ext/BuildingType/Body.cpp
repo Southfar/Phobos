@@ -181,6 +181,7 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	auto pArtINI = &CCINIClass::INI_Art;
 	INI_EX exINI(pINI);
 	INI_EX exArtINI(pArtINI);
+	ReadImageFlat(pINI, pSection, pArtSection, pThis->Flat);
 
 	this->PowersUp_Owner.Read(exINI, pSection, "PowersUp.Owner");
 	this->PowersUp_Buildings.Read(exINI, pSection, "PowersUp.Buildings");

@@ -94,6 +94,7 @@ public:
 
 	CustomPalette SidebarPal;
 	PhobosPCXFile SidebarPCX;
+	PhobosFixedString<0x100> Icon;
 
 	std::vector<ValueableVector<int>> LimboDelivery_RandomWeightsData;
 	std::vector<ValueableVector<int>> SW_Next_RandomWeightsData;

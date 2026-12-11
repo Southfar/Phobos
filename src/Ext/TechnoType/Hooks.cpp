@@ -123,6 +123,8 @@ DEFINE_HOOK(0x711FDF, TechnoTypeClass_RefundAmount_FactoryPlant, 0x8)
 	return 0;
 }
 
+void PrepareExplicitImage(TechnoTypeClass* type, CCINIClass* ini);
+
 DEFINE_HOOK(0x71464A, TechnoTypeClass_ReadINI_Speed, 0x7)
 {
 	enum { SkipGameCode = 0x71469F };
@@ -135,6 +137,7 @@ DEFINE_HOOK(0x71464A, TechnoTypeClass_ReadINI_Speed, 0x7)
 	pThis->EliteAirstrikeRechargeTime = eliteAirstrikeRechargeTime; // Restore overridden instructions.
 	INI_EX exINI(pINI);
 	exINI.ReadSpeed(pSection, "Speed", &pThis->Speed);
+	PrepareExplicitImage(pThis, pINI);
 
 	return SkipGameCode;
 }

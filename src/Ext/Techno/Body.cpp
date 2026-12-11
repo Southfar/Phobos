@@ -1167,6 +1167,8 @@ void TechnoExt::Serialize(T& Stm)
 {
 	Stm
 		.Process(this->TypeExtData)
+		.Process(this->LastConditionalStrengthType)
+		.Process(this->LastConditionalStrengthRule)
 		.Process(this->Shield)
 		.Process(this->LaserTrails)
 		.Process(this->AttachedEffects)
