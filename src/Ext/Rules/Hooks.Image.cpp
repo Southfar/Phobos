@@ -248,6 +248,8 @@ namespace
 		else
 		{
 			const auto image = static_cast<SHPStruct*>(FileSystem::LoadFile(n.Image.c_str(), false));
+			Debug::Log("[ResourcePath][%s] SHP nomination %s -> %p (previous %p)\n",
+				type->ID,n.Image.c_str(),static_cast<void*>(image),static_cast<void*>(type->Image));
 			if (!image)
 			{
 				Debug::Log("[ResourcePath][%s] Explicit SHP failed to load; retaining native image.\n", type->ID);

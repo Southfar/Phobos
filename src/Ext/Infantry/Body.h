@@ -15,6 +15,7 @@ public:
 	bool SkipTargetChangeResetSequence;
 	bool HasDeployConverted;
 	bool HasUndeployConverted;
+	FrameSequences::Playback FramePlayback;
 
 	explicit InfantryExt(InfantryClass* const OwnerObject) : FootExt(OwnerObject)
 		, SkipTargetChangeResetSequence { false }

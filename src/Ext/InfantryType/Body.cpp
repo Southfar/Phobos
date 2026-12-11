@@ -3,6 +3,10 @@
 #include <VocClass.h>
 #include <sstream>
 #include <limits>
+#include <Memory.h>
+#include <Utilities/FrameSequences.h>
+
+void InstallInfantryFramePresentation();
 
 namespace
 {
@@ -123,15 +127,102 @@ void InfantryTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	// an omitted definition preserves the native/art value for compatibility.
 	pThis->Crawls = pINI->ReadBool(pSection, "Crawls", pThis->Crawls);
 
-	// Native art sequences remain the fallback. An optional rules-level named
-	// sequence overrides them, followed by direct (including inherited) keys.
-	if (auto const sequences = pThis->Sequence)
+	// Native constructor normally allocates the table even with no ART entry.
+	// Retain that ownership convention if an unusual load path leaves it null.
+	if (!pThis->Sequence)
 	{
-		char namedSequence[512] = {};
-		if (pINI->ReadString(pSection, "Sequence", "", namedSequence, sizeof(namedSequence)) > 0)
-			ApplyRuleSequences(pINI, namedSequence, *sequences);
-		ApplyRuleSequences(pINI, pSection, *sequences);
+		pThis->Sequence = static_cast<SequenceStruct*>(YRMemory::AllocateChecked(sizeof(SequenceStruct)));
+		*pThis->Sequence = {};
+		for(auto& seq:pThis->Sequence->Sequences)
+		{
+			seq.Facing=static_cast<SequenceFacing>(-1);
+			seq.Sound1Index=seq.Sound2Index=-1;
+		}
 	}
+	auto& sequences=*pThis->Sequence;
+	FrameSequences::Specs specs {};
+	auto readFrames=[&](CCINIClass* ini,const char* section)
+	{
+		FrameSequences::ReadLayer(specs,[&](const std::string& key)
+		{
+			char value[512] {};
+			ini->ReadString(section,key.c_str(),"",value,sizeof(value));
+			return std::string(value);
+		},[&](const std::string& key,const std::string& value)
+		{
+			Debug::INIParseFailed(section,key.c_str(),value.c_str(),"Invalid Frames attribute");
+		});
+	};
+	// Image/Resource changes the graphical resource, not the native ImageFile.
+	// Consult the explicitly nominated SHP's basename as an ART section first,
+	// before applying named and direct RULES overrides.
+	if(!this->ExplicitImageResource.empty())
+	{
+		auto stem=this->ExplicitImageResource;
+		const auto slash=stem.find_last_of("/\\:");
+		if(slash!=std::string::npos) stem.erase(0,slash+1);
+		const auto dot=stem.find_last_of('.');
+		if(dot!=std::string::npos) stem.resize(dot);
+		auto art=&CCINIClass::INI_Art;
+		char artSequence[512] {};
+		if(art->ReadString(stem.c_str(),"Sequence","",artSequence,sizeof(artSequence))>0)
+		{
+			ApplyRuleSequences(art,artSequence,sequences);
+			readFrames(art,artSequence);
+			Debug::Log("[Frames][%s] Explicit resource ART sequence %s (%s)\n",pSection,artSequence,stem.c_str());
+		}
+		pThis->FireUp=art->ReadInteger(stem.c_str(),"FireUp",pThis->FireUp);
+		pThis->FireProne=art->ReadInteger(stem.c_str(),"FireProne",pThis->FireProne);
+		pThis->SecondaryFire=art->ReadInteger(stem.c_str(),"SecondaryFire",pThis->SecondaryFire);
+		pThis->SecondaryProne=art->ReadInteger(stem.c_str(),"SecondaryProne",pThis->SecondaryProne);
+		readFrames(art,stem.c_str());
+	}
+	char namedSequence[512] {};
+	if(pINI->ReadString(pSection,"Sequence","",namedSequence,sizeof(namedSequence))>0)
+	{
+		ApplyRuleSequences(pINI,namedSequence,sequences);
+		readFrames(pINI,namedSequence);
+	}
+	ApplyRuleSequences(pINI,pSection,sequences);
+	readFrames(pINI,pSection);
+	this->FrameDefinitions=FrameSequences::Empty();
+	for(int i=0;i<FrameSequences::StateCount;++i)
+	{
+		const auto* native=i<42?&sequences.Sequences[i]:nullptr;
+		if(!specs[i].Present) continue;
+		if(!FrameSequences::Resolve(this->FrameDefinitions,i,specs[i],
+			native?native->StartFrame:0,native?native->CountFrames:1,
+			native&&native->FacingMultiplier>0?8:1,-1))
+		{
+			Debug::Log("[Frames][%s] Rejected sequence %s\n",pSection,FrameSequences::Names[i]);
+			continue;
+		}
+	}
+	// The native action system still requires a positive count for available
+	// animations. Preserve its simulation timing and sound data; the renderer
+	// supplies the arbitrary facing offsets and optional visual cadence.
+	for(int i=0;i<42;++i)
+	{
+		auto& native=sequences.Sequences[i];
+		int state=i;
+		if(!FrameSequences::Defined(this->FrameDefinitions,i) &&
+			native.CountFrames==0 && FrameSequences::MovingState(i))
+			state=FrameSequences::Move;
+		if(FrameSequences::Defined(this->FrameDefinitions,state))
+		{
+			const auto f=FrameSequences::Get(this->FrameDefinitions,state,0);
+			native.StartFrame=f.Start;
+			native.CountFrames=f.Count;
+			// The independent presentation hook handles offsets; keep the native
+			// fallback bounded to the first orientation.
+			native.FacingMultiplier=0;
+			if(state!=i)
+				std::copy_n(this->FrameDefinitions.begin()+state*FrameSequences::SlotSize,
+					FrameSequences::SlotSize,this->FrameDefinitions.begin()+i*FrameSequences::SlotSize);
+		}
+	}
+	if(std::any_of(specs.begin(),specs.end(),[](const auto& s){return s.Present;}))
+		InstallInfantryFramePresentation();
 
 	this->Slaved_OwnerWhenMasterKilled.Read(exINI, pSection, "Slaved.OwnerWhenMasterKilled");
 	this->SlavesFreeSound.Read(exINI, pSection, "SlavesFreeSound");
@@ -175,6 +266,7 @@ void InfantryTypeExt::Serialize(T& Stm)
 		.Process(this->DeployedWeaponBurstFLHs)
 		.Process(this->EliteDeployedWeaponBurstFLHs)
 		.Process(this->InfantryAutoDeploy)
+		.Process(this->FrameDefinitions)
 		;
 }
 
@@ -182,6 +274,8 @@ void InfantryTypeExt::LoadFromStream(PhobosStreamReader& Stm)
 {
 	TechnoTypeExt::LoadFromStream(Stm);
 	this->Serialize(Stm);
+	if(std::any_of(this->FrameDefinitions.begin(),this->FrameDefinitions.end(),[](int v){return v!=0;}))
+		InstallInfantryFramePresentation();
 }
 
 void InfantryTypeExt::SaveToStream(PhobosStreamWriter& Stm)

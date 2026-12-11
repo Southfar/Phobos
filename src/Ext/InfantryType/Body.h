@@ -2,6 +2,7 @@
 
 #include <Ext/TechnoType/Body.h>
 #include <InfantryTypeClass.h>
+#include <Utilities/FrameSequences.h>
 
 // Concrete leaf extension for InfantryTypeClass (empty).
 class InfantryTypeExt final : public TechnoTypeExt
@@ -27,6 +28,7 @@ public:
 	std::vector<std::vector<CoordStruct>> DeployedWeaponBurstFLHs;
 	std::vector<std::vector<CoordStruct>> EliteDeployedWeaponBurstFLHs;
 	Nullable<bool> InfantryAutoDeploy;
+	FrameSequences::Data FrameDefinitions;
 
 	explicit InfantryTypeExt(InfantryTypeClass* const OwnerObject) : TechnoTypeExt(OwnerObject)
 		, Slaved_OwnerWhenMasterKilled { SlaveChangeOwnerType::Killer }

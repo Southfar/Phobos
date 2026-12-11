@@ -6,6 +6,12 @@
 #include <Utilities/RasterImage.h>
 #include <Utilities/Patch.h>
 #include <Utilities/Debug.h>
+#include <Utilities/FrameSequences.h>
+#include <Ext/Infantry/Body.h>
+#include <TacticalClass.h>
+#include <HouseClass.h>
+#include <StageClass.h>
+#include <cmath>
 
 #include <algorithm>
 #include <array>
@@ -57,6 +63,8 @@ namespace CursorDefinitions
 				Point2D Hot { 0, 0 };
 			};
 			std::map<int, Frame> Frames;
+			FrameSequences::Data SequenceFrames;
+			FrameSequences::Playback Playback;
 		};
 
 		using DrawFn = void(__thiscall*)(WWMouseClass*, const Point2D&, const SHPStruct*, int);
@@ -69,6 +77,11 @@ namespace CursorDefinitions
 		// reloading rules. Never free published shape storage during play.
 		std::vector<std::unique_ptr<BYTE[]>> Published;
 		bool CapturedNative = false;
+		Point2D LastMouse {0,0};
+		unsigned LastMotion=0;
+		int MouseFacing=0;
+		bool HaveMouse=false;
+		int LastSlot=-1;
 
 		std::string Lower(std::string s)
 		{
@@ -380,7 +393,35 @@ namespace CursorDefinitions
 				auto d=mini?MiniBound[slot]:Bound[slot];
 				if(d)
 				{
-					const int source=Start(*d,oldStart)+offset;
+				int source=Start(*d,oldStart)+offset;
+				if(!d->SequenceFrames.empty())
+				{
+					const unsigned now=GetTickCount();
+					const Point2D point {self->GetX(),self->GetY()};
+					const bool moved=HaveMouse && (point.X!=LastMouse.X || point.Y!=LastMouse.Y);
+					if(moved)
+					{
+						const double angle=std::atan2(double(point.X-LastMouse.X),double(LastMouse.Y-point.Y));
+						MouseFacing=(static_cast<int>(std::lround(angle*4.0/3.141592653589793))+8)%8;
+						LastMotion=now;
+					}
+					HaveMouse=true;LastMouse=point;
+					const bool focus=GetForegroundWindow()==self->hWnd;
+					const int identity=2*slot+(mini?1:0);
+					if(LastSlot!=identity) {d->Playback={};LastSlot=identity;}
+					const int state=FrameSequences::Interaction(d->Playback,d->SequenceFrames,MouseFacing,true,
+						focus && (GetAsyncKeyState(VK_LBUTTON)&0x8000),
+						focus && (GetAsyncKeyState(VK_RBUTTON)&0x8000),
+						moved || now-LastMotion<80,now,true);
+					if(state>=0)
+					{
+						const auto fields=FrameSequences::Get(d->SequenceFrames,state,MouseFacing);
+						const int selected=FrameSequences::LocalFrame(fields,now-d->Playback.Started,
+							FrameSequences::Transient(state));
+						if(selected>=0) source=selected;
+					}
+					else source=Start(*d,oldStart)+(offset%Count(*d,oldCount));
+				}
 					auto found=d->Frames.find(source);
 					if(found==d->Frames.end()) found=d->Frames.emplace(source,BuildFrame(*d,source)).first;
 					if(found->second.Shape)
@@ -441,7 +482,10 @@ namespace CursorDefinitions
 			d.Name=name;
 			const auto section=name.c_str();
 			d.Native=NativeIndex(Read(ini,section,"Native"));
-			d.Image=Read(ini,section,"Image");if(d.Image.empty()) d.Image="mouse.sha";
+			d.Image=Read(ini,section,"Image");
+			const auto resource=Read(ini,section,"Image/Resource");
+			if(!resource.empty()) d.Image=resource;
+			if(d.Image.empty()) d.Image="mouse.sha";
 			d.Mini=Read(ini,section,"MinimapCursor");
 			d.Hotspot=Read(ini,section,"Hotspot");
 			d.Start=ini->ReadInteger(section,"StartFrame",-1);
@@ -458,6 +502,20 @@ namespace CursorDefinitions
 				Debug::Log("[Cursors] Invalid frame range or cadence for %s\n",section);
 				continue;
 			}
+			FrameSequences::Specs specs {};
+			FrameSequences::ReadLayer(specs,[&](const std::string& key){return Read(ini,section,key.c_str());},
+				[&](const std::string& key,const std::string& value)
+				{Debug::INIParseFailed(section,key.c_str(),value.c_str(),"Invalid Frames attribute");});
+			if(std::any_of(specs.begin(),specs.end(),[](const auto& s){return s.Present;}))
+			{
+				d.SequenceFrames=FrameSequences::Empty();
+				const auto original=d.Native>=0?Original[d.Native]:MouseCursor {};
+				const int start=Start(d,original.Frame),count=Count(d,original.Count);
+				for(int i=0;i<FrameSequences::StateCount;++i)
+					if(specs[i].Present && !FrameSequences::Resolve(d.SequenceFrames,i,specs[i],
+						start,count,1,d.Rate>=0?d.Rate:4))
+						Debug::Log("[Frames][%s] Rejected sequence %s\n",section,FrameSequences::Names[i]);
+			}
 			auto id=Lower(name);
 			auto entry=Registry.insert_or_assign(id,std::move(d));
 			// A named definition may be unbound and used as a minimap cursor.
@@ -472,6 +530,7 @@ namespace CursorDefinitions
 			native.Frame=Sentinel+i*SlotStride;
 			native.Count=Count(*d,old.Count);
 			native.Interval=d->Rate>=0?d->Rate:(native.Count>1?(std::max)(1,old.Interval):0);
+			if(!d->SequenceFrames.empty()) native.Interval=1; // poll local input even for a static Ready frame
 			if(!d->Mini.empty())
 			{
 				const auto mini=Registry.find(Lower(d->Mini));
@@ -480,9 +539,99 @@ namespace CursorDefinitions
 					MiniBound[i]=&mini->second;
 					native.MiniFrame=native.Frame+MaxFrames;
 					native.MiniCount=Count(mini->second,old.MiniCount);
+					if(!mini->second.SequenceFrames.empty()) native.Interval=1;
 				}
 				else Debug::Log("[Cursors] Unknown MinimapCursor %s for %s\n",d->Mini.c_str(),d->Name.c_str());
 			}
 		}
 	}
+}
+
+
+// Only replace the native Shape_Number call within InfantryClass::Draw_It.
+// Do not replace the simulation's other callers or change missions/commands.
+namespace
+{
+	constexpr DWORD InfantryDrawBegin=0x518F90, InfantryDrawEnd=InfantryDrawBegin+1689;
+	constexpr DWORD NativeShapeNumber=0x518D80;
+	using ShapeNumberFn=int(__thiscall*)(const InfantryClass*);
+	using ResolvePointFn=bool(__thiscall*)(ScrollClass*,const Point2D&,CellStruct&,CoordStruct&,ObjectClass*&,bool&,bool&);
+	int __fastcall InfantryPresentationFrame(InfantryClass* self,void*)
+	{
+		const int fallback=reinterpret_cast<ShapeNumberFn>(NativeShapeNumber)(self);
+		if(!self || !self->Type) return fallback;
+		// Preserve disguise graphics and selection concealment.
+		if(!self->IsClearlyVisibleTo(HouseClass::CurrentPlayer)) return fallback;
+		auto ext=InfantryExt::TryFetch(self);
+		auto type=InfantryTypeExt::TryFetch(self->Type);
+		if(!ext || !type || type->FrameDefinitions.empty()) return fallback;
+		auto image=self->GetImage();
+		if(!image || image->Frames<=0) return fallback;
+		const int direction=static_cast<int>(self->PrimaryFacing.Current().GetFacing<8>());
+		int state=static_cast<int>(self->SequenceAnim);
+		if(state<0) state=0;
+		auto& pb=ext->FramePlayback;
+		const unsigned now=GetTickCount();
+		auto mouse=WWMouseClass::Instance;
+		bool hover=false,left=false,right=false;
+		if(mouse && mouse->IsCaptured() && GetForegroundWindow()==mouse->hWnd && TacticalClass::Instance)
+		{
+			const auto& bounds=*reinterpret_cast<const RectangleStruct*>(0xB0CE28);
+			Point2D point {mouse->GetX()-bounds.X,mouse->GetY()-bounds.Y};
+			if(point.X>=0 && point.Y>=0 && point.X<bounds.Width && point.Y<bounds.Height)
+			{
+				CellStruct cell {};CoordStruct coord {};ObjectClass* object=nullptr;bool fog=false,shadow=false;
+				if(reinterpret_cast<ResolvePointFn>(0x692300)(&MouseClass::Instance,point,cell,coord,object,fog,shadow))
+					hover=!fog&&!shadow&&object==self;
+			}
+			left=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
+			right=(GetAsyncKeyState(VK_RBUTTON)&0x8000)!=0;
+		}
+		const auto& data=type->FrameDefinitions;
+		const int interaction=FrameSequences::Interaction(pb,data,direction,hover,left,right,false,now);
+		// Input reactions are strictly visual. Do not obscure active firing,
+		// death, deployment or other simulation-critical animations.
+		const bool safe=state==0 || state==1 || state==2 || state==3 ||
+			state==6 || state==9 || state==10 || state==16 || state==17 || state==23 || state==24;
+		int frame=-1;
+		if(safe && interaction>=0)
+			frame=FrameSequences::LocalFrame(FrameSequences::Get(data,interaction,direction),now-pb.Started,
+				FrameSequences::Transient(interaction));
+		if(frame<0 && FrameSequences::Playable(data,state,direction))
+		{
+			const auto f=FrameSequences::Get(data,state,direction);
+			const unsigned tick=static_cast<unsigned>(Unsorted::CurrentFrame);
+			if(pb.NativeState!=state || self->Animation.Value==0)
+			{
+				if(pb.NativeState!=state) pb.NativeStarted=tick;
+				pb.NativeState=state;
+			}
+			const unsigned phase=f.Rate<0?static_cast<unsigned>((std::max)(0,self->Animation.Value)):
+				f.Rate==0?0:(tick-pb.NativeStarted)/static_cast<unsigned>(f.Rate);
+			frame=f.Start+static_cast<int>(phase%static_cast<unsigned>(f.Count));
+		}
+		return frame>=0 && frame<image->Frames?frame:fallback;
+	}
+	DWORD RelativeCallTarget(DWORD at)
+	{
+		auto b=reinterpret_cast<const BYTE*>(at);
+		if(*b!=0xE8) return 0;
+		DWORD rel=0;std::memcpy(&rel,b+1,4);return at+5+rel;
+	}
+}
+void InstallInfantryFramePresentation()
+{
+	static bool attempted=false;
+	if(attempted) return;
+	attempted=true;
+	DWORD match=0;
+	for(DWORD at=InfantryDrawBegin;at+5<=InfantryDrawEnd;++at)
+		if(RelativeCallTarget(at)==NativeShapeNumber)
+		{
+			if(match) {Debug::Log("[Frames] Multiple native infantry drawing call sites; not patched.\n");return;}
+			match=at;
+		}
+	if(!match) {Debug::Log("[Frames] Native infantry drawing call not found; presentation unavailable.\n");return;}
+	Patch::Apply_CALL(match,reinterpret_cast<DWORD>(&InfantryPresentationFrame));
+	Debug::Log("[Frames] Infantry presentation call redirected at %08X\n",match);
 }

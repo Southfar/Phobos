@@ -5,6 +5,7 @@
 #include <cctype>
 #include <limits>
 #include "LevelINI.h"
+#include "FrameSequences.h"
 
 // Experimental, opt-in lexical grammar. No game objects or engine addresses here.
 namespace ExtendedINI
@@ -32,6 +33,22 @@ namespace ExtendedINI
 		};
 		for (auto k : known)
 			if (Equal(key, k)) return std::string(k);
+		if(Starts(key,"Frames/"))
+		{
+			for(auto state:FrameSequences::Names)
+			{
+				const std::string prefix=std::string("Frames/")+state+"/";
+				if(!Starts(key,prefix)) continue;
+				for(auto field:{"Start","Count","Facings","Rate"})
+					if(Equal(key,prefix+field)) return prefix+field;
+				for(auto direction:FrameSequences::Directions)
+					for(auto field:{"Start","Count","Rate"})
+					{
+						const auto k=prefix+"Facing/"+direction+"/"+field;
+						if(Equal(key,k)) return k;
+					}
+			}
+		}
 		return std::string(key);
 	}
 	inline bool ValidKey(std::string_view key)
